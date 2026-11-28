@@ -11,6 +11,7 @@ import app.morphe.extension.vendored.com.fasterxml.jackson.databind.node.ObjectN
 import org.junit.Test;
 
 import app.morphe.extension.shared.archive.ArchiveBadges;
+import app.morphe.extension.shared.requests.ThingMetadata;
 
 import static app.morphe.extension.boost.http.reddit.ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY;
 
@@ -25,7 +26,8 @@ public class ArchiveRecoveryStateTest {
     public void failureOnlyAddsWarning() throws Exception {
         ObjectNode data = (ObjectNode) mapper.readTree(
                 "{\"id\":\"abc\",\"body\":\"[removed]\",\"likes\":true}");
-        ObjectNode expected = data.deepCopy().put(EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.WARNING);
+        ObjectNode expected = data.deepCopy();
+        expected.putObject(ThingMetadata.KEY).put(EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.WARNING);
         ArchiveRecoveryState.failed(data);
         ArchiveRecoveryState.failed(data);
 
@@ -45,12 +47,17 @@ public class ArchiveRecoveryStateTest {
         ObjectNode live = mapper.createObjectNode().put("body", "text");
         ArchiveRecoveryState.loaded(live);
         assertTrue(live.path(ArchiveRecoveryState.LOADED_KEY).asBoolean());
-        assertEquals(ArchiveBadges.ARCHIVED, live.path(EXTRA_EMOJI_CONTEXT_KEY).asText());
+        assertEquals(ArchiveBadges.ARCHIVED, live.path(ThingMetadata.KEY).path(EXTRA_EMOJI_CONTEXT_KEY).asText());
 
         String moderator = ArchiveBadges.RemovalReason.MODERATOR.emoji;
-        ObjectNode removed = mapper.createObjectNode().put(EXTRA_EMOJI_CONTEXT_KEY, moderator);
+        ObjectNode removed = mapper.createObjectNode();
+        removed.putObject(ThingMetadata.KEY)
+                .put(EXTRA_EMOJI_CONTEXT_KEY, moderator)
+                .put("otherPatch", 42);
         ArchiveRecoveryState.loaded(removed);
-        assertEquals(moderator, removed.path(EXTRA_EMOJI_CONTEXT_KEY).asText());
+        assertEquals(moderator, removed.path(ThingMetadata.KEY).path(EXTRA_EMOJI_CONTEXT_KEY).asText());
+        ArchiveRecoveryState.clearBadge(removed);
+        assertEquals(42, removed.path(ThingMetadata.KEY).path("otherPatch").asInt());
     }
 
     @Test

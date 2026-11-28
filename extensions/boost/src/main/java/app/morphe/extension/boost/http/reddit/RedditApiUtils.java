@@ -68,6 +68,6 @@ public class RedditApiUtils {
         String emoji = ArchiveBadges.removalReason(originalNode.path("removed_by_category").asText(),
                 originalNode.path("removal_reason").asText(), originalNode.path("body").asText(),
                 originalNode.path("selftext").asText()).emoji;
-        if (emoji != null) originalNode.put(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY, emoji);
+        if (emoji != null) ArchiveRecoveryState.setBadge(originalNode, emoji);
     }
 }

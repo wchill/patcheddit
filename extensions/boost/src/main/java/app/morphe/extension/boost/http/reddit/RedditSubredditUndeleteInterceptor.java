@@ -222,7 +222,7 @@ public class RedditSubredditUndeleteInterceptor extends RedditRouteResponseShim 
         for (JsonNode node : rootNode) {
             ObjectNode child = JsonNodeFactory.instance.objectNode();
             child.setAll((ObjectNode) node);
-            child.put(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.UNAVAILABLE);
+            ArchiveRecoveryState.setBadge(child, ArchiveBadges.UNAVAILABLE);
             child.set("saved", BooleanNode.FALSE);
             child.set("likes", NullNode.instance);
             applyArchivedPostDefaults(child, subredditName);

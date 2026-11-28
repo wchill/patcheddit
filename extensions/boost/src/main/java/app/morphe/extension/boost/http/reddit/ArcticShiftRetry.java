@@ -39,6 +39,9 @@ import app.morphe.extension.boost.navigation.BoostNativeListings;
 import app.morphe.extension.boost.utils.BoostUndeleteSettings;
 import app.morphe.extension.shared.archive.HttpUtils;
 import app.morphe.extension.shared.debug.LoggingUtils;
+import app.morphe.extension.shared.fixes.feed.FeedFilterMetadata;
+import app.morphe.extension.shared.requests.ThingMetadata;
+import app.morphe.extension.shared.requests.ThingMetadataCarrier;
 import app.morphe.extension.vendored.com.fasterxml.jackson.databind.JsonNode;
 import app.morphe.extension.vendored.com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -60,6 +63,10 @@ public final class ArcticShiftRetry {
     public static String retryJson(Object source) {
         // Do not serialize reply subtrees into every ancestor's snapshot.
         return ArchiveRecoveryState.snapshot(archiveFields(source));
+    }
+
+    public static String extraEmoji(ThingMetadataCarrier item) {
+        return ArchiveRecoveryState.badge(item);
     }
 
     public static void addMenuOption(Object holder, List<MenuOption> options) {
@@ -113,6 +120,9 @@ public final class ArcticShiftRetry {
                                 || !json.equals(item.morpheArchiveRetryJson())) return;
                         ArchiveRetryMerge.apply(item, before, after,
                                 deserializedFields(comment, result.bodyOnly));
+                        if (action instanceof RefreshOption && result.missing == null) {
+                            ArchiveRetryMerge.refreshFeedMetadata((ThingMetadataCarrier) item, (ThingMetadataCarrier) after);
+                        }
                         // Rebind from the updated model; never edit the warning's text or spans.
                         for (Map.Entry<Object, Binding> entry : new ArrayList<>(bindings.entrySet())) {
                             Binding current = entry.getValue();
@@ -159,9 +169,11 @@ public final class ArcticShiftRetry {
         JsonNode fresh = HttpUtils.getJsonFromString(retryJson(things.get(0)));
         // Overlay, so thread-only fields absent from /api/info (such as depth) are kept.
         ObjectNode updated = original.deepCopy();
+        JsonNode oldMetadata = updated.get(ThingMetadata.KEY);
+        if (oldMetadata instanceof ObjectNode) ((ObjectNode) oldMetadata).remove(FeedFilterMetadata.KEY);
         updated.setAll((ObjectNode) fresh);
-        updated.remove(List.of("replies", ArchiveRecoveryState.LOADED_KEY,
-                ArchiveRecoveryState.RETRY_KEY, ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY));
+        updated.remove(List.of("replies", ArchiveRecoveryState.LOADED_KEY, ArchiveRecoveryState.RETRY_KEY));
+        ArchiveRecoveryState.clearBadge(updated);
         if (RedditApiUtils.isContentRemoved(updated)) RedditApiUtils.setRemovalEmoji(updated);
         return new Reloaded(updated, false, null);
     }

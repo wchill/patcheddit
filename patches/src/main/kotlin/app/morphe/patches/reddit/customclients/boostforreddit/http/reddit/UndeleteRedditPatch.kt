@@ -42,8 +42,6 @@ import app.morphe.patches.all.misc.PatchCategory
 
 private const val GLIDE_REDDIT_MEDIA_WAYBACK_DESCRIPTOR =
     "Lapp/morphe/extension/boost/http/reddit/GlideRedditMediaWayback;->open(Ljava/net/HttpURLConnection;I)Ljava/io/InputStream;"
-internal const val EXTRA_EMOJI_CONTEXT_KEY = "extraEmoji"
-internal const val EXTRA_EMOJI_GETTER = "getExtraEmoji"
 internal const val ARCHIVE_RETRY_KEY = "morpheArchiveRetry"
 
 private fun extraEmojiInstructions(
@@ -62,7 +60,7 @@ private fun extraEmojiInstructions(
         """
     }.orEmpty()
     return """
-        invoke-virtual {p1}, ${BoostApi.ContributionModel.type}->$EXTRA_EMOJI_GETTER()Ljava/lang/String;
+        invoke-static {p1}, Lapp/morphe/extension/boost/http/reddit/ArcticShiftRetry;->extraEmoji(Lapp/morphe/extension/shared/requests/ThingMetadataCarrier;)Ljava/lang/String;
         move-result-object v0
         invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
         move-result v1
@@ -170,43 +168,11 @@ val undeleteRedditPatch = morpheBytecodePatch(
                     return-object v0
                 """)
             })
-            fields.add(
-                ImmutableField(
-                type,
-                EXTRA_EMOJI_CONTEXT_KEY,
-                fieldType,
-                AccessFlags.PROTECTED.value,
-                null,
-                null,
-                null,
-            ).toMutable())
-            methods.add(
-                ImmutableMethod(
-                type,
-                EXTRA_EMOJI_GETTER,
-                emptyList(),
-                fieldType,
-                AccessFlags.PUBLIC.value,
-                null,
-                null,
-                MutableMethodImplementation(2),
-            ).toMutable().apply {
-                addInstructions(
-                    0,
-                    """
-                    iget-object v0, p0, $type->$EXTRA_EMOJI_CONTEXT_KEY:$fieldType
-                    return-object v0
-                """,
-                )
-            },)
         }
         ContributionModelConstructorFingerprint.method.apply {
             addInstructions(
                 instructions.lastIndex,
                 """
-                invoke-virtual      {p1}, Landroid/os/Parcel;->readString()$fieldType
-                move-result-object  v0
-                iput-object         v0, p0, ${this.definingClass}->$EXTRA_EMOJI_CONTEXT_KEY:$fieldType
                 invoke-virtual      {p1}, Landroid/os/Parcel;->readString()$fieldType
                 move-result-object  v0
                 iput-object         v0, p0, ${this.definingClass}->$ARCHIVE_RETRY_KEY:$fieldType
@@ -217,8 +183,6 @@ val undeleteRedditPatch = morpheBytecodePatch(
             addInstructions(
                 instructions.lastIndex,
                 """
-                iget-object         v0, p0, ${this.definingClass}->$EXTRA_EMOJI_CONTEXT_KEY:$fieldType
-                invoke-virtual      {p1, v0}, Landroid/os/Parcel;->writeString($fieldType)V
                 iget-object         v0, p0, ${this.definingClass}->$ARCHIVE_RETRY_KEY:$fieldType
                 invoke-virtual      {p1, v0}, Landroid/os/Parcel;->writeString($fieldType)V
                 """
@@ -235,14 +199,10 @@ val undeleteRedditPatch = morpheBytecodePatch(
             fingerprint.wrapHook(
                 setting = setting,
                 after = """
-                    if-eqz v0, :morphe_extra_emoji_deserialized
-                    const-string        v1, "extraEmoji"
-                    invoke-virtual      {p0, v1}, ${BoostApi.JsonModel.data}
-                    move-result-object  v1
-                    iput-object         v1, v0, ${BoostApi.ContributionModel.type}->extraEmoji:Ljava/lang/String;
+                    if-eqz v0, :morphe_archive_retry_deserialized
                     $retryJson
                     iput-object         v1, v0, ${BoostApi.ContributionModel.type}->$ARCHIVE_RETRY_KEY:Ljava/lang/String;
-                    :morphe_extra_emoji_deserialized
+                    :morphe_archive_retry_deserialized
                 """,
             )
         }

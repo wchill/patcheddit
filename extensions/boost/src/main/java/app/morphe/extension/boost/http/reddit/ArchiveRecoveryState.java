@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.StringJoiner;
 
 import app.morphe.extension.shared.archive.ArchiveBadges;
+import app.morphe.extension.shared.requests.ThingMetadata;
+import app.morphe.extension.shared.requests.ThingMetadataCarrier;
 
 final class ArchiveRecoveryState {
     static final String RETRY_KEY = "morpheArchiveRetry";
@@ -46,12 +48,31 @@ final class ArchiveRecoveryState {
     /** Marks data as loaded from the archive; shows a clock unless another icon already explains it. */
     static void loaded(ObjectNode data) {
         data.put(LOADED_KEY, true);
-        if (data.path(EXTRA_EMOJI_CONTEXT_KEY).asText().isEmpty()) {
-            data.put(EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.ARCHIVED);
+        if (data.path(ThingMetadata.KEY).path(EXTRA_EMOJI_CONTEXT_KEY).asText().isEmpty()) {
+            setBadge(data, ArchiveBadges.ARCHIVED);
         }
     }
 
     static void failed(ObjectNode data) {
-        data.put(EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.WARNING);
+        setBadge(data, ArchiveBadges.WARNING);
+    }
+
+    static void setBadge(ObjectNode data, String badge) {
+        JsonNode node = data.get(ThingMetadata.KEY);
+        if (node instanceof ObjectNode) {
+            ((ObjectNode) node).put(EXTRA_EMOJI_CONTEXT_KEY, badge);
+        } else {
+            data.putObject(ThingMetadata.KEY).put(EXTRA_EMOJI_CONTEXT_KEY, badge);
+        }
+    }
+
+    static void clearBadge(ObjectNode data) {
+        JsonNode node = data.get(ThingMetadata.KEY);
+        if (node instanceof ObjectNode) ((ObjectNode) node).remove(EXTRA_EMOJI_CONTEXT_KEY);
+    }
+
+    static String badge(ThingMetadataCarrier item) {
+        Object value = item.getPatchedditMetadata().get(EXTRA_EMOJI_CONTEXT_KEY);
+        return value instanceof String ? (String) value : null;
     }
 }

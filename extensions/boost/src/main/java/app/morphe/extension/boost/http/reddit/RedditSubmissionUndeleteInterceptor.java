@@ -322,7 +322,7 @@ public class RedditSubmissionUndeleteInterceptor extends RedditRouteResponseShim
         ObjectNode editableNode;
         if (dataNode == null) {
             editableNode = JsonNodeFactory.instance.objectNode();
-            editableNode.put(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY, ArchiveBadges.UNAVAILABLE);
+            ArchiveRecoveryState.setBadge(editableNode, ArchiveBadges.UNAVAILABLE);
         } else {
             // A copy: the live node supplies the user's state after recovery.
             editableNode = JsonNodeFactory.instance.objectNode();
@@ -566,7 +566,7 @@ public class RedditSubmissionUndeleteInterceptor extends RedditRouteResponseShim
         ObjectNode updated = original.deepCopy();
         updated.remove(ArchiveRecoveryState.RETRY_KEY);
         boolean bodyOnly = ArchiveRecoveryState.isBodyOnly(original);
-        if (!bodyOnly) updated.remove(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY);
+        if (!bodyOnly) ArchiveRecoveryState.clearBadge(updated);
         String bodyKey = comment ? "body" : "selftext";
         for (JsonNode candidate : response) {
             JsonNode recovered = comment ? commentRecoveryFields(candidate, id)
