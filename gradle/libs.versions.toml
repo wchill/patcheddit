@@ -21,6 +21,7 @@ guava = { module = "com.google.guava:guava", version.ref = "guava" }
 #noinspection SimilarGradleDependency
 guava-android = { module = "com.google.guava:guava", version = "33.6.0-android" }
 r8-vendoring = { module = "com.android.tools:r8", version = "9.1.31" }
+re2j = { module = "com.google.re2j:re2j", version = "1.8" }
 desugar_jdk_libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar_jdk_libs" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-transport = { module = "com.squareup.okhttp3:okhttp-jvm", version = "5.0.0-alpha.11" }

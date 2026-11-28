@@ -13,6 +13,7 @@ private const val CACHE_LIBRARY_PACKAGE = "app.morphe.extension.vendored"
 private const val CACHE_LIBRARY_PREFIX = "Lapp/morphe/extension/vendored/"
 private val cacheLibraryPackages = listOf(
     "Landroidx/room/", "Landroidx/sqlite/", "Landroidx/arch/", "Landroidx/collection/", "Lkotlinx/coroutines/",
+    "Lcom/google/re2j/",
 )
 
 internal fun privateCacheLibraryType(type: String): String =

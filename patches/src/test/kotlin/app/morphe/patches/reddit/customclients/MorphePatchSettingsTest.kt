@@ -115,6 +115,41 @@ class MorphePatchSettingsTest {
     }
 
     @Test
+    fun addsTheSameOptInFeedFiltersToBothMenusWithoutReplacingTheNsfwLock() {
+        for (path in listOf("settings/xml/morphe_settings.xml", "boost/xml/morphe_boost_settings_skeleton.xml")) {
+            val menu = resource(path)
+            val section = contentFilteringSection(menu)
+            val lock = (menu.createElement("CheckBoxPreference")).apply {
+                setAttribute("android:key", "morphe_enable_mature_content_lock")
+                section.appendChild(this)
+            }
+            addFeedFilterPreferences(menu, resource("settings/xml/morphe_feed_filters.xml"))
+
+            assertSame(section, contentFilteringSection(menu))
+            assertSame(lock, section.childElements().first())
+            val toggles = elements(menu, "CheckBoxPreference").filter { it != lock }
+            val editors = elements(menu, "EditTextPreference")
+            assertTrue(toggles.any { it.getAttribute("android:key") == "morphe_feed_filter_non_positive_comment" })
+            assertTrue(editors.map { it.getAttribute("android:key") }.containsAll(listOf(
+                "morphe_feed_filter_post_domain",
+                "morphe_feed_filter_subreddit_post_domain",
+                "morphe_feed_filter_post_community",
+                "morphe_feed_filter_muted_authors",
+                "morphe_feed_filter_min_post_score",
+                "morphe_feed_filter_max_post_score",
+                "morphe_feed_filter_min_comment_score",
+                "morphe_feed_filter_max_comment_score",
+                "morphe_feed_filter_min_post_comment_count",
+                "morphe_feed_filter_max_post_comment_count",
+            )))
+            val postTypes = elements(menu, "MultiSelectListPreference").single()
+            assertEquals("morphe_feed_filter_post_types", postTypes.getAttribute("android:key"))
+            assertTrue(toggles.all { it.getAttribute("android:defaultValue") == "false" })
+            assertTrue(editors.all { it.getAttribute("android:defaultValue") == "" })
+        }
+    }
+
+    @Test
     fun keepsBoostControlsOutOfTheSkeletonAndPreservesTheExactSliderRangeAndDefault() {
         val menu = resource("boost/xml/morphe_boost_settings_skeleton.xml")
         assertEquals(0, menu.documentElement.childElements().size)

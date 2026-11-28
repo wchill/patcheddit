@@ -13,6 +13,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import app.morphe.extension.shared.fixes.feed.FeedMetadataInterceptor;
 import app.morphe.extension.shared.fixes.feed.RAllPatch;
 import okhttp3.Interceptor;
 import okhttp3.FormBody;
@@ -36,12 +37,14 @@ public class HttpRequestHookTest {
         OkHttpClient.Builder builder = new OkHttpClient.Builder();
         assertSame(builder, TestHook.installInterceptor(builder));
         TestHook.installInterceptor(builder);
-        assertEquals(2, builder.interceptors().size());
+        assertEquals(1, builder.interceptors().stream().filter(FeedMetadataInterceptor.class::isInstance).count());
+        assertEquals(3, builder.interceptors().size());
         assertEquals(1, builder.networkInterceptors().size());
 
         OkHttpClient.Builder clone = builder.build().newBuilder();
         TestHook.installInterceptor(clone);
-        assertEquals(2, clone.interceptors().size());
+        assertEquals(1, clone.interceptors().stream().filter(FeedMetadataInterceptor.class::isInstance).count());
+        assertEquals(3, clone.interceptors().size());
         assertEquals(1, clone.networkInterceptors().size());
     }
 

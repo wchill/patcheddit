@@ -14,12 +14,14 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.ListPreference;
+import android.preference.MultiSelectListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceScreen;
 import android.preference.EditTextPreference;
 import android.preference.CheckBoxPreference;
+import android.text.InputType;
 import android.util.Log;
 import android.view.WindowManager;
 import android.widget.ScrollView;
@@ -39,6 +41,7 @@ import java.util.concurrent.Executors;
 import app.morphe.extension.shared.debug.ExceptionHook;
 import app.morphe.extension.shared.debug.ExceptionLogStore;
 import app.morphe.extension.shared.debug.FatalCrashLogs;
+import app.morphe.extension.shared.fixes.feed.FeedFilterRules;
 
 @SuppressWarnings("deprecation")
 public final class MorpheSettingsActivity extends MorphePreferenceActivity {
@@ -97,6 +100,7 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
             bindPatchPreferences(getPreferenceScreen());
             bindMatureContentLock();
             bindOAuthPreferences();
+            if ("morphe_category_content_filtering".equals(screen)) bindFeedFilterPreferences();
             bindScreen(EXCEPTIONS, EXCEPTIONS);
             bindScreen("morphe_crash_logs", CRASHES);
             PreferenceScreen root = getPreferenceScreen();
@@ -243,6 +247,69 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
                 });
             }
         }
+    }
+
+    private void bindFeedFilterPreferences() {
+        for (FeedFilterRules.Field field : FeedFilterRules.Field.values()) {
+            Preference entry = findPreference(field.key());
+            if (!(entry instanceof EditTextPreference)) continue;
+            EditTextPreference editor = (EditTextPreference) entry;
+            editor.getEditText().setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            editor.getEditText().setMinLines(4);
+            editor.getEditText().setMaxLines(8);
+            editor.setOnPreferenceChangeListener((preference, value) -> {
+                try {
+                    field.validate((String) value);
+                    return true;
+                } catch (IllegalArgumentException failure) {
+                    Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            });
+        }
+        Preference postTypes = findPreference(FeedFilterRules.POST_TYPES_KEY);
+        if (postTypes instanceof MultiSelectListPreference) {
+            FeedFilterRules.PostType[] types = FeedFilterRules.PostType.values();
+            String[] labels = new String[types.length], values = new String[types.length];
+            for (int i = 0; i < types.length; i++) {
+                labels[i] = types[i].label;
+                values[i] = types[i].value();
+            }
+            ((MultiSelectListPreference) postTypes).setEntries(labels);
+            ((MultiSelectListPreference) postTypes).setEntryValues(values);
+        }
+        for (FeedFilterRules.Metric metric : FeedFilterRules.Metric.values()) {
+            Preference min = findPreference(metric.key(true));
+            Preference max = findPreference(metric.key(false));
+            if (min instanceof EditTextPreference && max instanceof EditTextPreference) {
+                bindFeedFilterLimit(metric, (EditTextPreference) min, (EditTextPreference) max, true);
+                bindFeedFilterLimit(metric, (EditTextPreference) max, (EditTextPreference) min, false);
+            }
+        }
+    }
+
+    private void bindFeedFilterLimit(FeedFilterRules.Metric metric, EditTextPreference editor,
+                                     EditTextPreference peer, boolean minimum) {
+        editor.getEditText().setSingleLine(true);
+        editor.getEditText().setInputType(InputType.TYPE_CLASS_NUMBER
+                | (metric.signed ? InputType.TYPE_NUMBER_FLAG_SIGNED : 0));
+        String unrestricted = minimum ? "No minimum" : "No maximum";
+        String saved = editor.getText();
+        editor.setSummary(saved == null || saved.trim().isEmpty() ? unrestricted : saved);
+        editor.setOnPreferenceChangeListener((preference, value) -> {
+            String limit = ((String) value).trim();
+            String other = peer.getText();
+            if (other == null) other = "";
+            try {
+                metric.validate(minimum ? limit : other, minimum ? other : limit);
+                preference.setSummary(limit.isEmpty() ? unrestricted : limit);
+                return true;
+            } catch (IllegalArgumentException failure) {
+                Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show();
+                return false;
+            }
+        });
     }
 
     private void bindOAuthPreferences() {

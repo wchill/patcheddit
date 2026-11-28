@@ -15,6 +15,7 @@ import java.util.List;
 import app.morphe.extension.shared.fixes.api.FailedGalleryMetadataPatch;
 import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
+import app.morphe.extension.shared.fixes.feed.RedditFeedMetadata;
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
 import okhttp3.Call;
 import okhttp3.Connection;
@@ -46,6 +47,28 @@ public final class NativeRedditLookups {
         if (url == null || !url.isHttps() || url.port() != 443 || !url.username().isEmpty()
                 || !url.password().isEmpty() || !isHost(url.host())) return proceed(chain, nativeRequest);
         String verb = requestMethod(nativeRequest);
+        Object result = interceptReddit(chain, nativeRequest, url, verb);
+        if (!RedditFeedMetadata.matchesRequest(verb, url.host(), url.encodedPath())) return result;
+        Object finalRequest = responseRequest(result);
+        HttpUrl finalUrl = HttpUrl.parse(requestUrl(finalRequest));
+        String contentType = responseHeader(result, "Content-Type");
+        // jsonResponse rebuilds a 200, so only annotate native responses with that status.
+        if (finalUrl == null || !RedditFeedMetadata.matchesRequest(requestMethod(finalRequest),
+                finalUrl.host(), finalUrl.encodedPath()) || status(result) != 200
+                || !RedditFeedMetadata.shouldReadBody(200, contentType, responseHeader(result, "Content-Encoding"))
+                || bodyLength(result) > RedditFeedMetadata.MAX_BODY_BYTES) return result;
+        byte[] payload = bodyPrefix(result, RedditFeedMetadata.MAX_BODY_BYTES + 1L);
+        if (payload.length > RedditFeedMetadata.MAX_BODY_BYTES) return result;
+        MediaType type = MediaType.parse(contentType);
+        String original = new String(payload, type == null ? StandardCharsets.UTF_8 : type.charset(StandardCharsets.UTF_8));
+        String annotated = RedditFeedMetadata.annotateResponse(original);
+        if (original == annotated) return result;
+        try (Closeable replaced = (Closeable) result) {
+            return jsonResponse(replaced, finalRequest, annotated.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static Object interceptReddit(Object chain, Object nativeRequest, HttpUrl url, String verb) throws IOException {
         String path = RedditRouteResponseShim.normalizePath(url.encodedPath());
         boolean children = MORE.isPatchIncluded() && "/api/morechildren".equals(path)
                 && ("GET".equals(verb) || "POST".equals(verb));
@@ -215,6 +238,7 @@ public final class NativeRedditLookups {
     private static Object proceed(Object chain, Object request) throws IOException { throw unbound(); }
     private static Object focusedGet(Object request, String url) { throw unbound(); }
     private static int status(Object response) { throw unbound(); }
+    private static Object responseRequest(Object response) { throw unbound(); }
     private static long bodyLength(Object response) { throw unbound(); }
     private static String responseHeader(Object response, String name) { throw unbound(); }
     private static byte[] bodyPrefix(Object response, long limit) throws IOException { throw unbound(); }

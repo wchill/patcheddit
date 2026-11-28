@@ -38,6 +38,25 @@ Use `RedditRouteResponseShim` for Reddit API interceptors that match the outgoin
 Use a predicate for dynamic routes; filters that inspect the final response URL after redirects
 should keep that check on the response.
 
+To pass extra data to a native post or comment model, write a `patchedditMetadata` object
+inside the Thing's `data`. Patches can read and modify it using
+`ThingMetadataCarrier.getPatchedditMetadata()`; the map is mutable and never null.
+Use patch-specific keys and JSON-compatible values. Native cache and Parcel bindings carry
+the map with the Thing; there is no separate metadata store. Do not put credentials or
+account identifiers in cached metadata.
+
+`patchedditMetadata.feedFilter` contains the inputs for feed rules, even when the rules
+are off. The network hooks only attach metadata; `ModelFeedFilter` evaluates the
+snapshot at the native feed and comment hooks. Blocked-author rules use Reddit's
+`author_is_blocked` flag in that snapshot, not a separate block-list request. Each new
+response replaces the snapshot, including when the flag is false or absent. Hidden
+scores are not copied.
+
+Sync applies Patcheddit post rules in its stock listing parser, before accepted posts
+are cached. Refresh the listing after changing rules to fetch posts omitted by the old
+rules. Comment rules still hide branches at cursor handoff rather than marking authors
+with Sync's native comment-filter flag.
+
 ## Vendoring extension dependencies
 
 Shade bundled third-party code under `app.morphe.extension.vendored` and shrink only the vendored input in that pass.
@@ -182,6 +201,9 @@ using `--suite app.patcheddit.fixture.SyncUserInfoCacheDeviceTest` and
 account and Gold requests in Volley's native coalescer with scripted replies.
 Use `--arg expect-collision=true` on an affected build to reproduce the crash
 without making live Reddit requests.
+
+`SyncFeedFilterDeviceTest` exercises the stock Sync listing parser with Patcheddit
+and native keyword rules, including the thread-header and non-listing bypasses.
 
 With **Fix Redgifs API** applied to Joey or BaconReader, the Redgifs fixture
 checks native playback with a synthetic H.264/AAC clip and scripted metadata.

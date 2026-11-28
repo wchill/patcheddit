@@ -91,7 +91,32 @@ internal val morpheSettingsResourcesPatch = patch(default = false) {
     }
 
     finalize {
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
+        checkNotNull(inputStreamFromBundledResource("settings", "xml/morphe_feed_filters.xml")).use { input ->
+            document(input).use { options ->
+                document("res/xml/${morpheMenuResource(packageName)}.xml").use {
+                    addFeedFilterPreferences(it, options)
+                }
+            }
+        }
         addMorpheApkSettings()
+    }
+}
+
+internal fun contentFilteringSection(menu: Document): Element =
+    menu.documentElement.childElements()
+        .singleOrNull { it.getAttribute("android:key") == "morphe_category_content_filtering" }
+        ?: menu.createElement("PreferenceScreen").apply {
+            setAttribute("android:key", "morphe_category_content_filtering")
+            setAttribute("android:title", "@string/morphe_content_filtering_title")
+            setAttribute("android:persistent", "false")
+            menu.documentElement.appendChild(this)
+        }
+
+internal fun addFeedFilterPreferences(menu: Document, options: Document) {
+    val section = contentFilteringSection(menu)
+    for (entry in options.documentElement.childElements()) {
+        section.appendChild(menu.importNode(entry, true))
     }
 }
 
@@ -131,6 +156,7 @@ internal fun morphePreferencesPatch(
     resourceName: String,
     nativeStyle: Boolean = false,
     nativeSettingsTheme: Map<String, String> = emptyMap(),
+    extraDependency: Patch? = null,
 ) = patch(
     name = "$name Morphe settings",
     description = MORPHE_SETTINGS_DESCRIPTION,
@@ -139,6 +165,7 @@ internal fun morphePreferencesPatch(
     category(PatchCategory.INTERFACE)
     compatibleWith(*compatible)
     dependsOn(extensionPatch, morpheSettingsResourcesPatch, morpheSettingsContextPatch)
+    extraDependency?.let { dependsOn(it) }
 
     execute {
         if (nativeSettingsTheme.isNotEmpty()) {

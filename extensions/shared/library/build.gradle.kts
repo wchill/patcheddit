@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.morphe.extensions.library)
     compileOnly(libs.annotation)
     compileOnly(libs.okhttp)
+    api(libs.re2j)
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     vendoredGuava(libs.guava.android)

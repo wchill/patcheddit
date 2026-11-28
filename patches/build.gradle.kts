@@ -131,16 +131,16 @@ val prepareAboutLicenses by tasks.registering {
             if (id.group == "app.morphe") continue
             check(id.group.startsWith("androidx.") ||
                 id.group in setOf("org.jetbrains", "org.jetbrains.kotlin", "org.jetbrains.kotlinx",
-                    "com.google.errorprone", "com.google.guava", "com.squareup.okhttp3",
+                    "com.google.errorprone", "com.google.guava", "com.google.re2j", "com.squareup.okhttp3",
                     "com.squareup.okio", "com.fasterxml.jackson.core", "org.jspecify",
                     "com.pierfrancescosoffritti.androidyoutubeplayer")) {
                 "Review the license for the new bundled dependency $id"
             }
             val embedded = artifact.inputStream().use { embeddedNotices(it) }.joinToString("\n\n")
-            val license = if (id.group == "com.pierfrancescosoffritti.androidyoutubeplayer") {
-                document("Android-YouTube-Player-LICENSE.txt")
-            } else {
-                apache
+            val license = when (id.group) {
+                "com.pierfrancescosoffritti.androidyoutubeplayer" -> document("Android-YouTube-Player-LICENSE.txt")
+                "com.google.re2j" -> document("RE2J-LICENSE.txt")
+                else -> apache
             }
             notices += mapOf("name" to id.displayName, "text" to "${id.displayName}\n\n$embedded\n\n$license")
         }

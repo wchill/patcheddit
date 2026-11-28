@@ -105,6 +105,7 @@ internal val infinityLookupTransportPatch = patch(default = false) {
             it.name == "<init>" && it.parameterTypes.size == 13 && it.parameterTypes[5] == headersType
         }
         val status = responseType.fields.single { it.type == "I" && !AccessFlags.STATIC.isSet(it.accessFlags) }
+        val responseRequest = responseType.fields.single { it.type == request }
         val responseHeaders = responseType.fields.single { it.type == headersType }
         val responseBody = responseType.fields.single { it.type == responseConstructor.parameterTypes[6] }
         val bodyType = classDefBy(responseBody.type)
@@ -252,6 +253,7 @@ internal val infinityLookupTransportPatch = patch(default = false) {
             iget p0, p0, $status
             return p0
         """)
+        readObject("responseRequest", responseRequest)
         bind("responseHeader", 0, """
             check-cast p0, $response
             iget-object p0, p0, $responseHeaders

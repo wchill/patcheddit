@@ -8,6 +8,7 @@ package app.morphe.patches.reddit.customclients.infinity.misc.settings
 
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
+import app.morphe.patches.reddit.customclients.infinity.api.infinityLookupTransportPatch
 import app.morphe.patches.reddit.customclients.morphePreferencesPatch
 
 @Suppress("unused")
@@ -19,4 +20,5 @@ val infinityMorpheSettingsPatch = morphePreferencesPatch(
         "android:windowBackground" to "?attr/backgroundColor",
         "colorSurface" to "?attr/backgroundColor",
     ),
+    extraDependency = infinityLookupTransportPatch,
 )

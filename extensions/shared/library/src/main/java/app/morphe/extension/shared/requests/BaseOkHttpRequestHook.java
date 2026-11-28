@@ -9,6 +9,7 @@ package app.morphe.extension.shared.requests;
 
 import java.util.List;
 
+import app.morphe.extension.shared.fixes.feed.FeedMetadataInterceptor;
 import app.morphe.extension.shared.fixes.feed.MatureContentInterceptor;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
@@ -26,6 +27,10 @@ public abstract class BaseOkHttpRequestHook {
     protected abstract List<Interceptor> getNetworkInterceptors();
 
     public static OkHttpClient.Builder installInterceptor(OkHttpClient.Builder builder) {
+        Interceptor feedMetadata = new FeedMetadataInterceptor();
+        if (!contains(builder.interceptors(), feedMetadata)) {
+            builder.interceptors().add(0, feedMetadata);
+        }
         Interceptor matureContent = new MatureContentInterceptor();
         if (!contains(builder.interceptors(), matureContent)) {
             // Filter the final response, including content produced by other Patcheddit interceptors.
