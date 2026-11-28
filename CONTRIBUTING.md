@@ -227,6 +227,24 @@ run `JoeyAdsDeviceTest` with `--suite app.patcheddit.fixture.JoeyAdsDeviceTest`
 and `--source test/device/JoeyAdsDeviceTest.java`. The fixture simulates the
 billing result after the grace period expires without changing the device clock.
 
+## RIF settings theme device test
+
+Run on Android 7.1 (API 25), where a missing framework action-bar color can
+crash settings. Install the patched RIF free and Platinum APKs with their
+matching test keys, then run:
+
+```sh
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package com.andrewshu.android.reddit \
+  --package com.andrewshu.android.redditdonation \
+  --suite app.patcheddit.fixture.RifSettingsThemeDeviceTest \
+  --source test/device/RifSettingsThemeDeviceTest.java
+```
+
+The fixture opens Patcheddit settings with RIF's light and dark themes without
+changing the saved theme.
+
 ## RIF inline-media device tests
 
 Install the patched free and Platinum APKs, signed with the matching test keys.

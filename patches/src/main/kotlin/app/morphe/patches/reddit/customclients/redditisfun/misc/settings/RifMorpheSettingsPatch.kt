@@ -13,4 +13,12 @@ import app.morphe.patches.reddit.customclients.morphePreferencesPatch
 @Suppress("unused")
 val rifMorpheSettingsPatch = morphePreferencesPatch(
     "RIF", ExtensionPatches.RIF, AppCompatibility.RedditIsFun, "root_preferences",
+    // The solid framework styles resolve colorPrimary while inflating. Let the shared
+    // settings activity apply the host toolbar background after inflation instead.
+    nativeSettingsTheme = mapOf(
+        "android:actionBarStyle" to "@android:style/Widget.Material.ActionBar",
+        "android:actionBarSplitStyle" to "@android:style/Widget.Material.ActionBar",
+        // Legacy framework EditTextPreferences also need an inverse link color.
+        "android:textColorLinkInverse" to "?android:attr/textColorLink",
+    ),
 )

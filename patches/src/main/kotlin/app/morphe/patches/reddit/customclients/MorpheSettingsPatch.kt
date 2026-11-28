@@ -130,7 +130,7 @@ internal fun morphePreferencesPatch(
     compatible: Array<Compatibility>,
     resourceName: String,
     nativeStyle: Boolean = false,
-    nativeSettingsBackground: String? = null,
+    nativeSettingsTheme: Map<String, String> = emptyMap(),
 ) = patch(
     name = "$name Morphe settings",
     description = MORPHE_SETTINGS_DESCRIPTION,
@@ -141,14 +141,14 @@ internal fun morphePreferencesPatch(
     dependsOn(extensionPatch, morpheSettingsResourcesPatch, morpheSettingsContextPatch)
 
     execute {
-        if (nativeSettingsBackground != null) {
+        if (nativeSettingsTheme.isNotEmpty()) {
             document("res/values/styles.xml").use { styles ->
                 val overlay = styles.documentElement.childElements()
                     .single { it.tagName == "style" && it.getAttribute("name") == MORPHE_FRAMEWORK_OVERLAY }
-                for (attribute in listOf("android:windowBackground", "colorSurface")) {
+                for ((attribute, value) in nativeSettingsTheme) {
                     overlay.appendChild(styles.createElement("item").apply {
                         setAttribute("name", attribute)
-                        textContent = nativeSettingsBackground
+                        textContent = value
                     })
                 }
             }
