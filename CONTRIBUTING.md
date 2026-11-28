@@ -176,6 +176,13 @@ gallery repair with a bounded image header request.
 with **Fix comment video links** applied. Pass `--arg stock=baconreader` for a
 package-renamed BaconReader fixture.
 
+On a disposable Sync APK with **Reddit API fixes**, run `SyncUserInfoCacheDeviceTest`
+using `--suite app.patcheddit.fixture.SyncUserInfoCacheDeviceTest` and
+`--source test/device/SyncUserInfoCacheDeviceTest.java`. It overlaps Sync's
+account and Gold requests in Volley's native coalescer with scripted replies.
+Use `--arg expect-collision=true` on an affected build to reproduce the crash
+without making live Reddit requests.
+
 With **Fix Redgifs API** applied to Joey or BaconReader, the Redgifs fixture
 checks native playback with a synthetic H.264/AAC clip and scripted metadata.
 Run it on a disposable install signed with the matching fixture key:

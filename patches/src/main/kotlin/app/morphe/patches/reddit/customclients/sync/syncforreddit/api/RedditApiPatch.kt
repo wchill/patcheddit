@@ -12,6 +12,7 @@ import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.gallery.fi
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.login.modifyLoginWebView
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.morecomments.fixMoreComments
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.slink.fixSLinksPatch
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.user.isolateUserInfoCachePatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.user.useUserEndpointPatch
 import app.morphe.patches.reddit.customclients.redditApiPatch
 import app.morphe.patches.reddit.customclients.legacySpoofClientPatch
@@ -26,6 +27,7 @@ val redditApiPatch = redditApiPatch(
     syncRAllPatch,
     fixSLinksPatch,
     useUserEndpointPatch,
+    isolateUserInfoCachePatch,
 )
 
 @Suppress("unused")
