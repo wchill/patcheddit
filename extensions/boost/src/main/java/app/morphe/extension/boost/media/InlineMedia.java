@@ -6,6 +6,7 @@
 
 package app.morphe.extension.boost.media;
 
+import android.app.Activity;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -46,6 +47,11 @@ public final class InlineMedia {
     private static boolean enabled() { return PatchSettings.isEnabled(KEY, true); }
 
     public static boolean useNativePreview(boolean nativeEnabled) { return nativeEnabled && !enabled(); }
+
+    public static void hideClosingPost(Activity activity) {
+        View decor = activity.getWindow().peekDecorView();
+        if (decor != null) decor.setAlpha(0f);
+    }
 
     /** Restore native text before Boost rebinds or clears the body. */
     public static void prepare(LinearLayout body) {

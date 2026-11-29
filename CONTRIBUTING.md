@@ -321,6 +321,11 @@ and restores its test preferences, including after an interrupted run. Force-sto
 clears the temporary transport before normal use.
 Use `--arg touch-only=true` to run just the touch regression without a focused window.
 
+To check the committed-swipe redraw, open a post with a loaded inline preview
+from Boost's History and swipe back from inside the post, away from Android's
+gesture edge. Record several exits: the post should never reappear after
+History is shown. A short, cancelled swipe should leave the post visible.
+
 ## Boost navigation device tests
 
 On Android 11 or newer, install Boost 1.14.4 with the standard bottom-navigation
