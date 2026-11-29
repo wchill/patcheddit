@@ -71,6 +71,7 @@ import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.gallery.fi
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.login.modifyLoginWebView as syncLogin
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.morecomments.fixMoreComments as syncComments
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.slink.fixSLinksPatch as syncLinks
+import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.user.isolateUserInfoCachePatch
 import app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.user.useUserEndpointPatch
 
 class RedditApiPatchTest {
@@ -104,6 +105,7 @@ class RedditApiPatchTest {
             ),
             syncApi to setOf(
                 syncSpoof, syncLogin, syncLookups, syncGallery, syncComments, syncRAllPatch, syncLinks, useUserEndpointPatch,
+                isolateUserInfoCachePatch,
             ),
         )
         for ((meta, spoof) in clients) {
