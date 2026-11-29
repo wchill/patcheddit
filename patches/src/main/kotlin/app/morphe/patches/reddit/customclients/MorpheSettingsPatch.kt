@@ -59,7 +59,7 @@ internal val morpheSettingsContextPatch = patch(default = false) {
 
 internal val morpheSettingsIconNames = listOf(
     "palette", "feed", "explore", "link", "comment", "media", "restore", "key", "security",
-    "settings", "code", "bug", "info", "download", "error", "forum", "group", "description", "chevron",
+    "settings", "code", "bug", "info", "download", "error", "forum", "group", "description", "chevron", "add", "close",
 )
 
 internal val morpheSettingsResourcesPatch = patch(default = false) {

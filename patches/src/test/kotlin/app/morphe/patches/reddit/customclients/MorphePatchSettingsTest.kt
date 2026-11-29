@@ -132,30 +132,43 @@ class MorphePatchSettingsTest {
             assertTrue(toggles.none {
                 it.getAttribute("android:key") in setOf("morphe_feed_filter_non_positive_comment", "morphe_feed_filter_zero_post")
             })
-            for (item in listOf("post", "comment")) {
-                val key = "morphe_feed_filter_enable_${item}_score"
+            for ((metric, title) in listOf(
+                "post_score" to "Filter posts by karma",
+                "comment_score" to "Filter comments by karma",
+                "post_comment_count" to "Filter posts by number of comments",
+            )) {
+                val key = "morphe_feed_filter_enable_$metric"
                 val toggle = toggles.single { it.getAttribute("android:key") == key }
-                assertEquals("Filter ${item}s by karma", toggle.getAttribute("android:title"))
+                assertEquals(title, toggle.getAttribute("android:title"))
                 for (bound in listOf("min", "max")) {
-                    val editor = editors.single { it.getAttribute("android:key") == "morphe_feed_filter_${bound}_${item}_score" }
+                    val editor = editors.single { it.getAttribute("android:key") == "morphe_feed_filter_${bound}_$metric" }
                     assertEquals(key, editor.getAttribute("android:dependency"))
                     assertSame(toggle.parentNode, editor.parentNode)
                 }
             }
-            assertTrue(editors.map { it.getAttribute("android:key") }.containsAll(listOf(
-                "morphe_feed_filter_post_domain",
-                "morphe_feed_filter_subreddit_post_domain",
-                "morphe_feed_filter_post_community",
-                "morphe_feed_filter_muted_authors",
-                "morphe_feed_filter_min_post_score",
-                "morphe_feed_filter_max_post_score",
-                "morphe_feed_filter_min_comment_score",
-                "morphe_feed_filter_max_comment_score",
-                "morphe_feed_filter_min_post_comment_count",
-                "morphe_feed_filter_max_post_comment_count",
-            )))
+            val ruleScreens = elements(menu, "PreferenceScreen").filter {
+                it.getAttribute("android:key").startsWith("morphe_feed_filter_")
+            }
+            assertEquals(setOf("muted_authors", "post_title", "subreddit_post_title", "post_domain",
+                "subreddit_post_domain", "post_community", "post_flair", "post_user_flair",
+                "comment_body", "subreddit_comment_body", "comment_user_flair"),
+                ruleScreens.map { it.getAttribute("android:key").removePrefix("morphe_feed_filter_") }.toSet())
+            for (screen in ruleScreens) {
+                val (explanation, rules) = screen.childElements()
+                assertEquals("Preference", explanation.tagName)
+                assertEquals("false", explanation.getAttribute("android:selectable"))
+                assertTrue(explanation.getAttribute("android:summary").isNotBlank())
+                assertEquals("PreferenceCategory", rules.tagName)
+                assertTrue(rules.getAttribute("android:title").isNotBlank())
+            }
             val postTypes = elements(menu, "MultiSelectListPreference").single()
             assertEquals("morphe_feed_filter_post_types", postTypes.getAttribute("android:key"))
+            val mode = elements(menu, "ListPreference").single {
+                it.getAttribute("android:key") == "morphe_feed_filter_comment_mode"
+            }
+            assertEquals("Comment filtering mode", mode.getAttribute("android:title"))
+            assertEquals("collapse", mode.getAttribute("android:defaultValue"))
+            assertEquals("morphe_feed_filter_comments", (mode.parentNode as Element).getAttribute("android:key"))
             assertTrue(toggles.all { it.getAttribute("android:defaultValue") == "false" })
             assertTrue(editors.all { it.getAttribute("android:defaultValue") == "" })
         }

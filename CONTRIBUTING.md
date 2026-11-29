@@ -54,8 +54,10 @@ scores are not copied.
 
 Sync applies Patcheddit post rules in its stock listing parser, before accepted posts
 are cached. Refresh the listing after changing rules to fetch posts omitted by the old
-rules. Comment rules still hide branches at cursor handoff rather than marking authors
-with Sync's native comment-filter flag.
+rules. In hide mode, comment rules prune branches at cursor handoff. In collapse mode,
+the listing keeps its native rows and uses Sync's stock collapsed-children mechanism,
+not the separate `comment_filtered` flag. The other clients likewise run collapse
+matching at their native comment initialization paths, not in view binding.
 
 ## Vendoring extension dependencies
 
@@ -203,7 +205,16 @@ Use `--arg expect-collision=true` on an affected build to reproduce the crash
 without making live Reddit requests.
 
 `SyncFeedFilterDeviceTest` exercises the stock Sync listing parser with Patcheddit
-and native keyword rules, including the thread-header and non-listing bypasses.
+and native keyword rules, including the thread-header and non-listing bypasses,
+and native comment collapse and hide behavior.
+
+On an APK with **Universal content filtering**, run
+`--suite app.patcheddit.fixture.FeedFilterRuleEditorDeviceTest` with
+`--source test/device/FeedFilterRuleEditorDeviceTest.java`. It exercises the
+the comment-count toggle, the comment filtering mode selector, global and
+per-subreddit rule lists, and cancellation and confirmation of deletion. `BoostCommentCollapseDeviceTest`
+also checks that Boost can reopen filtered branches and collapses matching
+branches inserted by **Load more**. Both fixtures restore their preferences.
 
 With **Fix Redgifs API** applied to Joey or BaconReader, the Redgifs fixture
 checks native playback with a synthetic H.264/AAC clip and scripted metadata.

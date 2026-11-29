@@ -14,17 +14,26 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.getReference
+import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction22b
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 
 private const val FILTER = "Lapp/morphe/extension/shared/fixes/feed/ModelFeedFilter;"
 private const val INFINITY_POST_FILTER = "Lml/docilealligator/infinityforreddit/postfilter/PostFilter;"
@@ -69,6 +78,19 @@ internal val infinityModelFeedFilterPatch = patch(default = false) {
                 listOf("Lorg/json/JSONArray;", ARRAY_LIST, ARRAY_LIST, "I", INFINITY_COMMENT_FILTER)
         }
         parse.skipHiddenInfinityComment(commentModel)
+        val parseCode = parse.implementation!!.instructions
+        val flagWrite = parseCode.withIndex().last { (_, insn) ->
+            insn.opcode == Opcode.IPUT_BOOLEAN && insn.getReference<FieldReference>()?.definingClass == commentModel
+        }
+        val flag = flagWrite.value.getReference<FieldReference>()!!
+        val (stockFlag, row) = (flagWrite.value as TwoRegisterInstruction).let { it.registerA to it.registerB }
+        // The no-replies path jumps directly to the flag write.
+        parse.implementation!!.replaceInstruction(flagWrite.index, BuilderInstruction10x(Opcode.NOP))
+        parse.addInstructions(flagWrite.index + 1, """
+            invoke-static {v$row, v$stockFlag}, $FILTER->collapseComment(Ljava/lang/Object;Z)Z
+            move-result v$stockFlag
+            iput-boolean v$stockFlag, v$row, $flag
+        """.trimIndent())
 
         // Expanded replies are assembled first, then recounted before flattening. Prune both
         // the roots and each child list before counting so expanded and collapsed views agree.
@@ -101,6 +123,15 @@ internal val infinityModelFeedFilterPatch = patch(default = false) {
         }
         count.addInstruction(childrenRead + 1,
             "invoke-static/range {v$childrenRegister .. v$childrenRegister}, $FILTER->pruneComments($LIST)Z")
+        val modelRegister = count.implementation!!.registerCount - 1
+        check(modelRegister <= 15 && childrenRegister != modelRegister)
+        // The native flattener keeps the flagged row but defers adding its replies.
+        count.addInstructionsWithLabels(0, """
+            invoke-static/range {p0 .. p0}, $COLLAPSE_COMMENT
+            move-result v$childrenRegister
+            if-eqz v$childrenRegister, :count_replies
+            iput-boolean v$childrenRegister, p0, $flag
+        """.trimIndent(), ExternalLabel("count_replies", countCode[0]))
         recount.addInstruction(0, "invoke-static/range {p0 .. p0}, $FILTER->pruneComments($LIST)Z")
     }
 }
@@ -205,5 +236,84 @@ internal val syncModelFeedFilterPatch = patch(default = false) {
             invoke-static {p1, v0, v1}, $SYNC_CURSOR->comments($CURSOR$CURSOR$STRING)$CURSOR
             move-result-object p1
         """)
+
+        val request = Fingerprint(
+            name = "parseNetworkResponse", definingClass = "Ly8/g;",
+            strings = listOf("level", "collapsed", "childCount", "childIds"),
+        ).method
+        val collapse = mutableClassDefBy(request.definingClass).reuseSyncCollapse(request)
+        val more = Fingerprint(
+            name = "parseNetworkResponse", definingClass = "Ly8/f;",
+            strings = listOf("things", "kind", "more"),
+        ).method
+        val moreCode = more.implementation!!.instructions
+        val packMore = moreCode.withIndex().single { (_, insn) -> insn.getReference<MethodReference>()?.toString() == SYNC_PACK }
+        val moreRows = (packMore.value as FiveRegisterInstruction).registerC
+        val start = (moreCode[packMore.index - 2] as TwoRegisterInstruction).registerA
+        more.addInstructions(packMore.index - 2, """
+            const/4 v$start, 0x0
+            invoke-static {v$moreRows, v$start}, $collapse
+        """.trimIndent())
     }
+}
+
+private const val SYNC_PACK = "Lc9/b;->a(${LIST}${STRING}I)[Landroid/content/ContentValues;"
+
+private fun MutableClass.reuseSyncCollapse(request: MutableMethod): MutableMethod {
+    val stock = request.implementation!!
+    val code = stock.instructions.toList()
+    val setting = code.indexOfFirst { it.getReference<FieldReference>()?.name == "commentsCollapseAllDefault" }
+    val gate = code[setting + 1] as BuilderOffsetInstruction
+    val exit = gate.target.location.index
+    val startLoop = (code[setting + 11] as BuilderOffsetInstruction).target.location.index
+    val endLookup = startLoop + 9
+    val apply = (code[endLookup + 5] as BuilderOffsetInstruction).target.location.index
+    val selected = (code[startLoop + 1] as FiveRegisterInstruction).registerC
+    val (root, end) = (code[apply] as TwoRegisterInstruction).let { it.registerA to it.registerB }
+    val rows = (code[endLookup] as FiveRegisterInstruction).registerC
+    check(gate.opcode == Opcode.IF_EQZ && code[startLoop].opcode == Opcode.MOVE &&
+        code[apply].opcode == Opcode.IF_EQ && (code[apply + 1] as Instruction22b).registerB == root &&
+        (code[endLookup].getReference<MethodReference>()?.name == "size"))
+
+    // Reuse the stock loop that records child IDs and marks descendants as collapsed.
+    // Only the root selection and subtree boundaries are different from "collapse all."
+    val collapse = ImmutableMethod(type, "morpheCollapseFilteredComments",
+        listOf(ARRAY_LIST, "I").map { ImmutableMethodParameter(it, null, null) }, "V",
+        AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null,
+        ImmutableMethodImplementation(stock.registerCount, code, emptyList(), emptyList())).toMutable()
+    val body = collapse.implementation!!
+    for (index in code.lastIndex downTo exit + 1) body.removeInstruction(index)
+    body.replaceInstruction(exit, BuilderInstruction10x(Opcode.RETURN_VOID))
+    for (index in apply - 1 downTo endLookup) body.removeInstruction(index)
+    for (index in startLoop - 1 downTo 0) body.removeInstruction(index)
+    collapse.addInstructions(endLookup - startLoop, """
+        invoke-static {v$rows, v$root}, $SYNC_CURSOR->collapseEnd(${LIST}I)I
+        move-result v$end
+    """.trimIndent())
+    collapse.addInstructions(0, """
+        move-object/from16 v$rows, p0
+        invoke-static/range {p0 .. p1}, $SYNC_CURSOR->collapseStarts(${LIST}I)$ARRAY_LIST
+        move-result-object v$selected
+        const/4 v7, 0x1
+        const/4 v8, 0x0
+    """.trimIndent())
+    check(methods.add(collapse))
+
+    val focus = code[setting + 2].getReference<FieldReference>()!!
+    val next = code[exit].getReference<FieldReference>()!!
+    val (scratch, receiver) = (code[exit] as TwoRegisterInstruction).let { it.registerA to it.registerB }
+    check(next.type == STRING && focus.type == STRING)
+    // Both stock branches reach this point, even when the stock collapse-all option is off.
+    stock.replaceInstruction(exit, BuilderInstruction10x(Opcode.NOP))
+    val packRows = BuilderInstruction22c(Opcode.IGET_OBJECT, scratch, receiver, next)
+    stock.addInstruction(exit + 1, packRows)
+    request.addInstructionsWithLabels(exit + 1, """
+        iget-object v$scratch, v$receiver, $focus
+        invoke-static {v$scratch}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+        move-result v$scratch
+        if-eqz v$scratch, :pack_rows
+        const/4 v$scratch, 0x1
+        invoke-static {v$rows, v$scratch}, $collapse
+    """.trimIndent(), ExternalLabel("pack_rows", packRows))
+    return collapse
 }

@@ -10,10 +10,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
+import android.util.AttributeSet;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -21,12 +24,16 @@ public final class BoostCommentCollapseDeviceTest {
     private static final String PREFIX = "com.rubenmayayo.reddit.";
     private static final String PATCH = "morphe_patch_remember_collapsed_comments";
     private static final String FULL_COLLAPSE = "pref_comments_full_collapse";
+    private static final String LOAD_COLLAPSED = "pref_comments_load_collapsed";
+    private static final String FILTER_MODE = "morphe_feed_filter_comment_mode";
+    private static final String BODY_RULE = "morphe_feed_filter_comment_body";
 
     public static void run(Context context, Bundle arguments) throws Exception {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        Boolean previousPatch = preferences.contains(PATCH) ? preferences.getBoolean(PATCH, false) : null;
-        Boolean previousFull = preferences.contains(FULL_COLLAPSE)
-                ? preferences.getBoolean(FULL_COLLAPSE, false) : null;
+        SharedPreferences backup = context.getSharedPreferences("patcheddit_collapse_fixture_backup", Context.MODE_PRIVATE);
+        if (backup.getBoolean("pending", false)) recover(preferences, backup);
+        check(copy(backup.edit(), preferences.getAll()).putBoolean("pending", true).commit(),
+                "Could not back up collapse preferences");
         try {
             FutureTask<Void> test = new FutureTask<>(() -> {
                 for (boolean full : new boolean[]{false, true}) {
@@ -63,21 +70,89 @@ public final class BoostCommentCollapseDeviceTest {
                 stock.expand('A');
                 stock.expectVisible("ABCDMEFG");
                 check(stock.isExpanded('B'), "Disabling the patch did not restore stock expansion");
+                verifyFilterModes(context, preferences);
                 return null;
             });
             PatchedditInstrumentation.instance.runOnMainSync(test);
             test.get(10, TimeUnit.SECONDS);
         } finally {
-            SharedPreferences.Editor editor = preferences.edit();
-            restore(editor, PATCH, previousPatch);
-            restore(editor, FULL_COLLAPSE, previousFull);
-            check(editor.commit(), "Could not restore collapse preferences");
+            recover(preferences, backup);
         }
     }
 
-    private static void restore(SharedPreferences.Editor editor, String name, Boolean value) {
-        if (value == null) editor.remove(name);
-        else editor.putBoolean(name, value);
+    private static SharedPreferences.Editor copy(SharedPreferences.Editor editor, Map<String, ?> values) {
+        for (String key : List.of(PATCH, FULL_COLLAPSE, LOAD_COLLAPSED, FILTER_MODE, BODY_RULE)) {
+            Object value = values.get(key);
+            if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+            else if (value instanceof String) editor.putString(key, (String) value);
+            else editor.remove(key);
+        }
+        return editor;
+    }
+
+    private static void recover(SharedPreferences preferences, SharedPreferences backup) {
+        check(copy(preferences.edit(), backup.getAll()).commit(), "Could not restore collapse preferences");
+        check(backup.edit().clear().commit(), "Could not clear the restored fixture backup");
+    }
+
+    private static void verifyFilterModes(Context context, SharedPreferences preferences) throws Exception {
+        check(preferences.edit().putString(BODY_RULE, "patcheddit_fixture_match")
+                .remove(FILTER_MODE).putBoolean(LOAD_COLLAPSED, false)
+                .putBoolean(FULL_COLLAPSE, false).commit(), "Could not seed filter preferences");
+        ClassLoader loader = context.getClassLoader();
+        ThreadFixture thread = new ThreadFixture(loader);
+        Class<?> fragment = thread.fragment.getClass();
+        Class<?> submission = loader.loadClass(PREFIX + "models.reddit.SubmissionModel");
+        Class<?> modelFilter = loader.loadClass("app.morphe.extension.shared.fixes.feed.ModelFeedFilter");
+        Method prune = modelFilter.getMethod("pruneComments", List.class);
+        Object parent = thread.rows.get(0);
+        Object reply = thread.rows.get(1);
+        Object peer = thread.rows.get(7);
+        metadata(parent, "parent", "t3_fixture", "patcheddit_fixture_match");
+        metadata(reply, "reply", "t1_parent", "ordinary reply");
+        metadata(peer, "peer", "t3_fixture", "ordinary sibling");
+        var rows = new ArrayList<>(List.of(parent, reply, peer));
+        check(!(Boolean) prune.invoke(null, rows), "Collapse mode pruned comments before native rendering");
+
+        Field recycler = ThreadFixture.field(fragment, "mRecyclerView");
+        recycler.set(thread.fragment, recycler.getType().getConstructor(Context.class, AttributeSet.class)
+                .newInstance(context, null));
+        ThreadFixture.field(fragment, "K").setBoolean(thread.fragment, false);
+        try {
+            fragment.getMethod("K", submission, ArrayList.class, boolean.class, int.class)
+                    .invoke(thread.fragment, null, rows, false, 1);
+            check((Integer) thread.viewType.invoke(thread.adapter, 1) == 6, "The matching comment was not collapsed");
+            check((Integer) thread.viewType.invoke(thread.adapter, 2) == 2, "The matching branch's reply stayed visible");
+            check((Integer) thread.viewType.invoke(thread.adapter, 3) != 2, "A sibling comment was hidden");
+            thread.expand.invoke(thread.fragment, 1);
+            check((Integer) thread.viewType.invoke(thread.adapter, 1) != 6 &&
+                    (Integer) thread.viewType.invoke(thread.adapter, 2) != 2, "Native expansion did not reopen the branch");
+
+            var displayed = (List<?>) ThreadFixture.field(fragment, "A").get(thread.fragment);
+            var extra = new ThreadFixture(loader);
+            Object moreParent = extra.rows.get(0);
+            Object moreReply = extra.rows.get(1);
+            metadata(moreParent, "moreParent", "t3_fixture", "patcheddit_fixture_match");
+            metadata(moreReply, "moreReply", "t1_moreParent", "ordinary loaded reply");
+            // Replace the last displayed item, as the real load-more callback does.
+            int position = displayed.size() - 1;
+            fragment.getMethod("k", int.class, ArrayList.class)
+                    .invoke(thread.fragment, position, new ArrayList<>(List.of(moreParent, moreReply)));
+            check((Integer) thread.viewType.invoke(thread.adapter, position) == 6 &&
+                    (Integer) thread.viewType.invoke(thread.adapter, position + 1) == 2,
+                    "The matching loaded branch did not collapse");
+        } finally {
+            recycler.set(thread.fragment, null);
+        }
+        check(preferences.edit().putString(FILTER_MODE, "hide").commit(), "Could not switch to hide mode");
+        check((Boolean) prune.invoke(null, rows) && rows.equals(List.of(peer)), "Hide mode did not remove the branch");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void metadata(Object row, String id, String parent, String body) throws Exception {
+        row.getClass().getField("b").set(row, id);
+        var values = (Map<String, Object>) row.getClass().getMethod("getPatchedditMetadata").invoke(row);
+        values.put("feedFilter", Map.of("kind", "t1", "name", "t1_" + id, "parent_id", parent, "body", body));
     }
 
     private static final class ThreadFixture {

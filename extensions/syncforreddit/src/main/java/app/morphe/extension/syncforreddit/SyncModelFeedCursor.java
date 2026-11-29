@@ -6,6 +6,7 @@
 
 package app.morphe.extension.syncforreddit;
 
+import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.CursorWrapper;
 
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 import app.morphe.extension.shared.fixes.feed.ModelFeedFilter;
@@ -39,7 +41,8 @@ public final class SyncModelFeedCursor extends CursorWrapper {
         }
         if (source == null || source == previous || source instanceof SyncModelFeedCursor ||
                 (focusedComment != null && !focusedComment.isEmpty()) ||
-                source.isClosed() || FeedFilterSettings.current().isEmpty()) return source;
+                source.isClosed() || FeedFilterSettings.current().isEmpty() ||
+                FeedFilterSettings.current().collapsesComments()) return source;
 
         int metadata = source.getColumnIndex(METADATA_COLUMN);
         if (metadata < 0) return source;
@@ -66,6 +69,35 @@ public final class SyncModelFeedCursor extends CursorWrapper {
         if (levels != null) pruneUnannotatedDescendants(rows, levels);
         rows.add(0, new Row(0, Collections.emptyMap())); // Sync reads the post header from row zero.
         return new SyncModelFeedCursor(source, rows);
+    }
+
+    /** Selects branch roots for Sync's existing collapsed/childCount/childIds update. */
+    public static ArrayList<Integer> collapseStarts(List<ContentValues> rows, int firstComment) {
+        ArrayList<Integer> selected = new ArrayList<>();
+        var rules = FeedFilterSettings.current();
+        if (!rules.collapsesComments() || rules.isEmpty()) return selected;
+        for (int i = firstComment; i < rows.size();) {
+            ContentValues row = rows.get(i);
+            String metadata = row.getAsString(METADATA_COLUMN);
+            if (Integer.valueOf(0).equals(row.getAsInteger("collapsed")) &&
+                    Integer.valueOf(0).equals(row.getAsInteger("childCount")) && metadata != null &&
+                    ModelFeedFilter.collapseComment(new Row(i, ThingMetadata.decode(metadata)))) {
+                selected.add(i);
+                // Sync's native expand restores the entire saved group in one operation.
+                // Never assign one descendant to two different groups.
+                i = collapseEnd(rows, i);
+            } else {
+                i++;
+            }
+        }
+        return selected;
+    }
+
+    public static int collapseEnd(List<ContentValues> rows, int start) {
+        int level = rows.get(start).getAsInteger("level");
+        int end = start + 1;
+        while (end < rows.size() && rows.get(end).getAsInteger("level") > level) end++;
+        return end;
     }
 
     private static void pruneUnannotatedDescendants(ArrayList<Row> rows, int[] levels) {

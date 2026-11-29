@@ -38,6 +38,28 @@ import static org.junit.Assert.assertTrue;
 
 public class ModelFeedFilterTest {
     @Test
+    public void collapseKeepsTheBranchAndMarksOnlyMatchingComments() {
+        ThingMetadataCarrier parent = () -> Map.of("feedFilter",
+                Map.of("kind", "t1", "name", "t1_parent", "author", "Muted"));
+        ThingMetadataCarrier reply = () -> Map.of("feedFilter",
+                Map.of("kind", "t1", "parent_id", "t1_parent", "author", "Other"));
+        var rows = new ArrayList<>(List.of(parent, reply));
+        FeedFilterRules collapsed = new FeedFilterRules.Builder().rules(MUTED_AUTHORS, "Muted")
+                .collapseComments(true).build();
+        assertTrue(ModelFeedFilter.collapseComment(parent, collapsed));
+        assertFalse(ModelFeedFilter.collapseComment(reply, collapsed));
+        assertFalse(ModelFeedFilter.hideComment(parent, collapsed));
+        assertFalse(ModelFeedFilter.pruneComments(rows, row -> row, collapsed));
+        assertEquals(List.of(parent, reply), rows);
+
+        FeedFilterRules hidden = new FeedFilterRules.Builder().rules(MUTED_AUTHORS, "Muted").build();
+        assertTrue(ModelFeedFilter.hideComment(parent, hidden));
+        assertFalse(ModelFeedFilter.collapseComment(parent, hidden));
+        assertTrue(ModelFeedFilter.pruneComments(rows, row -> row, hidden));
+        assertTrue(rows.isEmpty());
+    }
+
+    @Test
     public void mutesNamedAuthorsGloballyWithoutCheckingBlockStatus() throws JSONException {
         FeedFilterRules rules = new FeedFilterRules.Builder().rules(MUTED_AUTHORS, "u/Example_User\n/U/Another").build();
         String body = listing(

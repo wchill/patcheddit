@@ -50,13 +50,13 @@ public final class FeedFilterSettings {
         return cached;
     }
 
-    static void preserveExistingScoreFilters(SharedPreferences preferences) {
+    static void preserveExistingLimits(SharedPreferences preferences) {
         if (!isPatchIncluded()) return;
         Map<String, ?> values = preferences.getAll();
         SharedPreferences.Editor editor = null;
         for (FeedFilterRules.Metric metric : FeedFilterRules.Metric.values()) {
             String key = metric.toggleKey();
-            if (key == null || values.containsKey(key) || !hasSavedLimit(values, metric)) continue;
+            if (values.containsKey(key) || !hasSavedLimit(values, metric)) continue;
             if (editor == null) editor = preferences.edit();
             editor.putBoolean(key, true);
         }
@@ -64,7 +64,13 @@ public final class FeedFilterSettings {
     }
 
     static FeedFilterRules compile(Map<String, ?> values) {
-        FeedFilterRules.Builder builder = new FeedFilterRules.Builder();
+        Object commentMode = values.get(FeedFilterRules.COMMENT_MODE_KEY);
+        boolean hideComments = FeedFilterRules.HIDE_COMMENTS.equals(commentMode);
+        if (commentMode != null && !hideComments && !FeedFilterRules.COLLAPSE_COMMENTS.equals(commentMode)) {
+            Log.w("PatchedditFeedFilter", "Invalid saved comment filtering mode; using Collapse comments");
+        }
+        FeedFilterRules.Builder builder = new FeedFilterRules.Builder()
+                .collapseComments(!hideComments);
         for (FeedFilterRules.Toggle toggle : FeedFilterRules.Toggle.values()) {
             if (Boolean.TRUE.equals(values.get(toggle.key()))) builder.enable(toggle);
         }
@@ -76,7 +82,7 @@ public final class FeedFilterSettings {
         }
         for (FeedFilterRules.Metric metric : FeedFilterRules.Metric.values()) {
             String key = metric.toggleKey();
-            if (key != null && values.containsKey(key) && !Boolean.TRUE.equals(values.get(key))) continue;
+            if (values.containsKey(key) && !Boolean.TRUE.equals(values.get(key))) continue;
             String min = text(values, metric.key(true));
             String max = text(values, metric.key(false));
             if (min.isEmpty() && max.isEmpty()) continue;

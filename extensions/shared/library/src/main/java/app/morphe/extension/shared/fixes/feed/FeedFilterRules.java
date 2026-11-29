@@ -26,6 +26,9 @@ import okhttp3.HttpUrl;
 public final class FeedFilterRules {
     public static final String PREFIX = "morphe_feed_filter_";
     public static final String POST_TYPES_KEY = PREFIX + "post_types";
+    public static final String COMMENT_MODE_KEY = PREFIX + "comment_mode";
+    public static final String COLLAPSE_COMMENTS = "collapse";
+    public static final String HIDE_COMMENTS = "hide";
     private static final java.util.regex.Pattern SUBREDDIT =
             java.util.regex.Pattern.compile("[a-zA-Z0-9_]{1,21}");
     private static final java.util.regex.Pattern USERNAME =
@@ -70,7 +73,7 @@ public final class FeedFilterRules {
         }
 
         public String toggleKey() {
-            return this == POST_COMMENT_COUNT ? null : PREFIX + "enable_" + name().toLowerCase(Locale.ROOT);
+            return PREFIX + "enable_" + name().toLowerCase(Locale.ROOT);
         }
 
         public void validate(String minimum, String maximum) {
@@ -124,6 +127,10 @@ public final class FeedFilterRules {
             this.scoped = scoped;
         }
 
+        public boolean isSubredditScoped() {
+            return scoped;
+        }
+
         public String key() {
             return PREFIX + name().toLowerCase(Locale.ROOT);
         }
@@ -152,8 +159,8 @@ public final class FeedFilterRules {
                 if (scoped) {
                     int separator = line.indexOf(':');
                     if (separator < 0) throw invalid(lineNumber, "use subreddit: rule.");
-                    subreddit = normalizeSubreddit(line.substring(0, separator).trim());
-                    if (!SUBREDDIT.matcher(subreddit).matches()) {
+                    subreddit = ruleSubreddit(line.substring(0, separator));
+                    if (subreddit == null) {
                         throw invalid(lineNumber, "enter a single subreddit name.");
                     }
                     line = line.substring(separator + 1).trim();
@@ -243,12 +250,18 @@ public final class FeedFilterRules {
 
     public static final class Builder {
         private int enabled;
+        private boolean collapseComments;
         private final EnumMap<Field, Map<String, List<TextMatch>>> rules = new EnumMap<>(Field.class);
         private final EnumSet<PostType> postTypes = EnumSet.noneOf(PostType.class);
         private final EnumMap<Metric, Range> ranges = new EnumMap<>(Metric.class);
 
         public Builder enable(Toggle toggle) {
             enabled |= bit(toggle);
+            return this;
+        }
+
+        public Builder collapseComments(boolean collapse) {
+            collapseComments = collapse;
             return this;
         }
 
@@ -272,18 +285,21 @@ public final class FeedFilterRules {
         }
 
         public FeedFilterRules build() {
-            return new FeedFilterRules(enabled, new EnumMap<>(rules), postTypes.clone(), new EnumMap<>(ranges));
+            return new FeedFilterRules(enabled, collapseComments, new EnumMap<>(rules), postTypes.clone(),
+                    new EnumMap<>(ranges));
         }
     }
 
     private final int enabled;
+    private final boolean collapseComments;
     private final EnumMap<Field, Map<String, List<TextMatch>>> rules;
     private final EnumSet<PostType> postTypes;
     private final EnumMap<Metric, Range> ranges;
 
-    private FeedFilterRules(int enabled, EnumMap<Field, Map<String, List<TextMatch>>> rules,
+    private FeedFilterRules(int enabled, boolean collapseComments, EnumMap<Field, Map<String, List<TextMatch>>> rules,
                             EnumSet<PostType> postTypes, EnumMap<Metric, Range> ranges) {
         this.enabled = enabled;
+        this.collapseComments = collapseComments;
         this.rules = rules;
         this.postTypes = postTypes;
         this.ranges = ranges;
@@ -291,6 +307,10 @@ public final class FeedFilterRules {
 
     public boolean isEmpty() {
         return enabled == 0 && rules.isEmpty() && postTypes.isEmpty() && ranges.isEmpty();
+    }
+
+    public boolean collapsesComments() {
+        return collapseComments;
     }
 
     boolean hides(String kind, Map<?, ?> data) {
@@ -389,6 +409,11 @@ public final class FeedFilterRules {
 
     private static String normalizeSubreddit(String name) {
         return normalizeName(name, "/r/", "r/");
+    }
+
+    public static String ruleSubreddit(String name) {
+        String normalized = normalizeSubreddit(name.trim());
+        return SUBREDDIT.matcher(normalized).matches() ? normalized : null;
     }
 
     private static String normalizeName(String name, String prefix, String shortPrefix) {

@@ -47,6 +47,7 @@ import app.morphe.extension.shared.fixes.feed.FeedFilterRules;
 public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     private static final String TAG = "MorpheDiagnostics";
     private static final String SCREEN = "morphe_screen";
+    private static final String RULE_SUBREDDIT = "morphe_rule_subreddit";
     private static final String EXCEPTIONS = "morphe_exception_log";
     private static final String CRASHES = "morphe_fatal_crash_logs";
     private static final String SOURCE = "morphe_crash_log_source";
@@ -82,6 +83,7 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     private int pendingTasks;
     private Uri pendingSource;
     private AlertDialog visibleDialog;
+    private FeedFilterRuleEditor ruleEditor;
 
     static int sectionOrder(String key, int fallbackOrder) {
         int order = SECTION_ORDER.indexOf(key);
@@ -92,11 +94,32 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         screen = getIntent().getStringExtra(SCREEN);
-        if (screen == null || screen.startsWith("morphe_category_")) {
+        FeedFilterRules.Field rule = FeedFilterRuleEditor.fieldForScreen(screen);
+        if (screen == null || screen.startsWith("morphe_category_") || rule != null) {
             OAuthSettings.migrateLegacyPreferences(this);
-            FeedFilterSettings.preserveExistingScoreFilters(PatchSettings.preferences(this));
+            FeedFilterSettings.preserveExistingLimits(PatchSettings.preferences(this));
             addPreferencesFromResource(resource("xml", BOOST_PACKAGE.equals(getPackageName())
                     ? "morphe_boost_settings_skeleton" : "morphe_settings"));
+            if (rule != null) {
+                Preference entry = findPreference(rule.key());
+                if (!(entry instanceof PreferenceScreen)) {
+                    Log.e(TAG, "Requested content-filter rule screen is not included: " + screen);
+                    finish();
+                    return;
+                }
+                PreferenceScreen ruleScreen = (PreferenceScreen) entry;
+                String subreddit = getIntent().getStringExtra(RULE_SUBREDDIT);
+                if (subreddit != null && (!rule.isSubredditScoped()
+                        || !subreddit.equals(FeedFilterRules.ruleSubreddit(subreddit)))) {
+                    Log.e(TAG, "Requested invalid subreddit rule screen");
+                    finish();
+                    return;
+                }
+                setPreferenceScreen(ruleScreen);
+                setTitle(subreddit == null ? ruleScreen.getTitle() : "/r/" + subreddit);
+                ruleEditor = new FeedFilterRuleEditor(this, ruleScreen, rule, subreddit, state);
+                return;
+            }
             setTitle(resource("string", "morphe_settings_title"));
             bindPatchPreferences(getPreferenceScreen());
             bindMatureContentLock();
@@ -251,23 +274,17 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     }
 
     private void bindFeedFilterPreferences() {
+        Preference commentMode = findPreference(FeedFilterRules.COMMENT_MODE_KEY);
+        if (commentMode instanceof ListPreference) {
+            ((ListPreference) commentMode).setEntries(new CharSequence[]{"Collapse comments", "Hide comments"});
+            ((ListPreference) commentMode).setEntryValues(new CharSequence[]{
+                    FeedFilterRules.COLLAPSE_COMMENTS, FeedFilterRules.HIDE_COMMENTS});
+        }
         for (FeedFilterRules.Field field : FeedFilterRules.Field.values()) {
             Preference entry = findPreference(field.key());
-            if (!(entry instanceof EditTextPreference)) continue;
-            EditTextPreference editor = (EditTextPreference) entry;
-            editor.getEditText().setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                    | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            editor.getEditText().setMinLines(4);
-            editor.getEditText().setMaxLines(8);
-            editor.setOnPreferenceChangeListener((preference, value) -> {
-                try {
-                    field.validate((String) value);
-                    return true;
-                } catch (IllegalArgumentException failure) {
-                    Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show();
-                    return false;
-                }
-            });
+            if (entry instanceof PreferenceScreen) {
+                entry.setIntent(new Intent(this, MorpheSettingsActivity.class).putExtra(SCREEN, field.key()));
+            }
         }
         Preference postTypes = findPreference(FeedFilterRules.POST_TYPES_KEY);
         if (postTypes instanceof MultiSelectListPreference) {
@@ -364,12 +381,14 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (ruleEditor != null) ruleEditor.refreshRuleCounts();
         if (reports != null && pendingTasks == 0) refreshReports();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        if (ruleEditor != null) ruleEditor.saveState(state);
         if (pendingSource != null) state.putString(SOURCE, pendingSource.toString());
     }
 
@@ -460,11 +479,20 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     }
 
     private void confirmDeletion(String title, String prompt, Runnable delete) {
+        confirmRemoval(getText(resource("string", title)), getText(resource("string", prompt)), delete);
+    }
+
+    void confirmRemoval(CharSequence title, CharSequence prompt, Runnable delete) {
         show(new AlertDialog.Builder(this)
-                .setTitle(resource("string", title))
-                .setMessage(resource("string", prompt))
+                .setTitle(title)
+                .setMessage(prompt)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(resource("string", "morphe_log_delete"), (ignored, which) -> delete.run()));
+    }
+
+    void openSubredditRules(FeedFilterRules.Field field, String subreddit) {
+        startActivity(new Intent(this, MorpheSettingsActivity.class)
+                .putExtra(SCREEN, field.key()).putExtra(RULE_SUBREDDIT, subreddit));
     }
 
     private void deleteException(ExceptionLogStore.Report entry) {

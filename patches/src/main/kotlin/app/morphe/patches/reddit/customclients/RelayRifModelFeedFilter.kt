@@ -7,6 +7,7 @@
 package app.morphe.patches.reddit.customclients
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.classDefForEach
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -16,15 +17,23 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableField.Companion.toMutable
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patches.reddit.customclients.redditisfun.bindings.RifNativeSku
 import app.morphe.patches.reddit.customclients.redditisfun.bindings.resolveRifNativeSku
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction12x
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 
 private const val FILTER = "Lapp/morphe/extension/shared/fixes/feed/ModelFeedFilter;"
@@ -114,6 +123,31 @@ internal val relayModelFeedFilterPatch = patch(default = false) {
             invoke-static {v$scratch}, ${download.type}->$initialFilter($RELAY_FRAGMENT)V
         """.trimIndent())
 
+        val fragment = mutableClassDefBy(RELAY_FRAGMENT)
+        val dummy = fragment.fields.single { it.name == "DummyCommentsHolder" && it.type == ARRAY_LIST }
+        val collapse = fragment.addRelayCollapseHook(if (filter.name == "J2") "b3" else "T2", dummy)
+        val publish = download.method("j", "V", "Ljava/lang/Void;")
+        val preference = publish.implementation!!.instructions.withIndex().single { (_, insn) ->
+            insn.getReference<FieldReference>()?.toString() ==
+                "Lreddit/news/preferences/PrefData;->W0:Ljava/lang/String;"
+        }
+        // The list and hidden-comments bundle are both owned by the UI thread.
+        publish.addInstructions(preference.index, """
+            iget-object v1, p0, $fragmentField
+            iget-object v2, v1, $dummy
+            invoke-virtual {v1, v2}, $collapse
+        """.trimIndent())
+
+        val moreResults = "Lreddit/news/data/DataMoreResults;"
+        val resultRows = classDefBy(moreResults).fields.single { it.type == ARRAY_LIST }
+        val heightTask = mutableClassDefBy("Lreddit/news/WebAndCommentsFragment\$ComputeHeightTask;")
+        val constructor = heightTask.method("<init>", "V", RELAY_FRAGMENT, moreResults, "I")
+        val complete = constructor.implementation!!.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        constructor.addInstructions(complete, """
+            iget-object p2, p2, $resultRows
+            invoke-virtual {p1, p2}, $collapse
+        """.trimIndent())
+
         val expand = mutableClassDefBy("Lreddit/news/tasks/LoadMoreCommentsTask;")
             .method("h", "Ljava/lang/Void;", "[Ljava/lang/Void;")
         val messages = expand.implementation!!.instructions.withIndex().filter { (_, insn) ->
@@ -125,6 +159,52 @@ internal val relayModelFeedFilterPatch = patch(default = false) {
         val comments = (result as FiveRegisterInstruction).registerE
         expand.addInstructions(resultIndex, "invoke-static {v$comments}, $FILTER->pruneComments($LIST)Z")
     }
+}
+
+private fun MutableClass.addRelayCollapseHook(stockName: String, rows: FieldReference): MutableMethod {
+    val stock = method(stockName, "V").implementation!!
+    val collapsed = ImmutableMethod(type, "morpheCollapseFilteredComments",
+        listOf(ImmutableMethodParameter(ARRAY_LIST, null, null)), "V",
+        AccessFlags.PUBLIC.value or AccessFlags.FINAL.value, null, null,
+        ImmutableMethodImplementation(7, stock.instructions, emptyList(), emptyList())).toMutable()
+    val body = collapsed.implementation!!
+    val code = body.instructions.toList()
+    val (parent, child) = code.withIndex().filter { (_, insn) ->
+        insn.opcode == Opcode.IGET && insn.getReference<FieldReference>()?.definingClass == RELAY_COMMENT
+    }
+    val parentRegs = parent.value as TwoRegisterInstruction
+    val childReg = (child.value as TwoRegisterInstruction).registerA
+    val nextParent = (code[parent.index + 1] as BuilderOffsetInstruction).target.location.index
+    val endChildren = (code[child.index + 2] as BuilderOffsetInstruction).target.location.index
+    val exit = (code.first { it.opcode == Opcode.IF_LTZ } as BuilderOffsetInstruction).target.location.index
+    check(stock.registerCount == 5 && parentRegs.registerA == parentRegs.registerB &&
+        parent.value.getReference<FieldReference>() == child.value.getReference<FieldReference>())
+    // Keep Relay's own reverse traversal and hidden-comments bundle. Only its selection
+    // of parents and the depth boundary differ from the stock "collapse all" command.
+    // Keep the terminal return targeted by Relay's focused-comment guard.
+    check(code.last().opcode == Opcode.RETURN_VOID)
+    for (index in code.lastIndex - 1 downTo exit + 1) body.removeInstruction(index)
+    body.replaceInstruction(exit, BuilderInstruction10x(Opcode.RETURN_VOID))
+    for ((index, insn) in code.take(exit).withIndex()) {
+        if (insn.getReference<FieldReference>()?.toString() == rows.toString()) {
+            body.replaceInstruction(index, BuilderInstruction12x(Opcode.MOVE_OBJECT,
+                (insn as TwoRegisterInstruction).registerA, 6))
+        }
+    }
+    collapsed.addInstructionsWithLabels(child.index + 1, "if-le v$childReg, v5, :end_children",
+        ExternalLabel("end_children", code[endChildren]))
+    body.replaceInstruction(parent.index + 1, BuilderInstruction10x(Opcode.NOP))
+    val parentReg = parentRegs.registerB
+    collapsed.addInstructionsWithLabels(parent.index, """
+        invoke-static {v$parentReg}, $COLLAPSE_COMMENT
+        move-result v5
+        if-eqz v5, :next_parent
+        iget v5, v$parentReg, ${parent.value.getReference<FieldReference>()}
+    """.trimIndent(), ExternalLabel("next_parent", code[nextParent]))
+    // The original receiver stays in v4; v5 is available to hold the parent depth.
+    collapsed.addInstructions(0, "move-object v4, p0")
+    check(methods.add(collapsed))
+    return collapsed
 }
 
 internal val rifModelFeedFilterPatch = patch(default = false) {
@@ -147,6 +227,27 @@ internal val rifModelFeedFilterPatch = patch(default = false) {
         val platinum = resolveRifNativeSku(buildList { classDefForEach(::add) }) == RifNativeSku.PLATINUM
         val comments = mutableClassDefBy(if (platinum) "Lo2/r;" else "Ln2/r;")
         val prepare = comments.method("j0", "V", LIST, STRING, CONTEXT)
+        val code = prepare.implementation!!.instructions
+        val nativeCollapse = code.withIndex().first { (_, insn) ->
+            insn.getReference<MethodReference>()?.let {
+                it.definingClass == comments.type && it.name == "h0" && it.parameterTypes.size == 4
+            } == true
+        }
+        val nativeTest = code[nativeCollapse.index - 3] as FiveRegisterInstruction
+        val row = nativeTest.registerC
+        val result = (code[nativeCollapse.index - 2] as OneRegisterInstruction).registerA
+        val skipCollapse = code[nativeCollapse.index - 1] as BuilderOffsetInstruction
+        check(nativeTest.getReference<MethodReference>()?.definingClass == RIF_COMMENT &&
+            skipCollapse.opcode == Opcode.IF_EQZ)
+        prepare.addInstructionsWithLabels(nativeCollapse.index - 1, """
+            if-nez v$result, :native_collapse
+            invoke-static {p1}, $TEXT_UTILS->isEmpty(Ljava/lang/CharSequence;)Z
+            move-result v$result
+            if-eqz v$result, :skip_collapse
+            invoke-static {v$row}, $COLLAPSE_COMMENT
+            move-result v$result
+        """.trimIndent(), ExternalLabel("native_collapse", nativeCollapse.value),
+            ExternalLabel("skip_collapse", code[skipCollapse.target.location.index]))
         val model = classDefBy(RIF_COMMENT)
         val hasMore = model.methods.single { it.name == (if (platinum) "K0" else "I0") && it.matches("Z") }
         val hasContinuation = model.methods.single { it.name == (if (platinum) "A0" else "x0") && it.matches("Z") }

@@ -43,7 +43,23 @@ public final class ModelFeedFilter {
     }
 
     public static boolean hideComment(Object model) {
-        return hide(model, "t1", FeedFilterSettings.current());
+        return hideComment(model, FeedFilterSettings.current());
+    }
+
+    static boolean hideComment(Object model, FeedFilterRules rules) {
+        return !rules.collapsesComments() && hide(model, "t1", rules);
+    }
+
+    public static boolean collapseComment(Object model) {
+        return collapseComment(model, FeedFilterSettings.current());
+    }
+
+    public static boolean collapseComment(Object model, boolean alreadyCollapsed) {
+        return alreadyCollapsed || collapseComment(model);
+    }
+
+    static boolean collapseComment(Object model, FeedFilterRules rules) {
+        return rules.collapsesComments() && hide(model, "t1", rules);
     }
 
     public static boolean prunePosts(List<?> models) {
@@ -64,7 +80,7 @@ public final class ModelFeedFilter {
     }
 
     static <T> boolean pruneComments(List<T> rows, Function<T, ?> modelOf, FeedFilterRules rules) {
-        if (rows == null || rows.isEmpty() || rules.isEmpty()) return false;
+        if (rows == null || rows.isEmpty() || rules.isEmpty() || rules.collapsesComments()) return false;
         List<Map<?, ?>> snapshots = new ArrayList<>(rows.size());
         Map<String, List<Integer>> children = new HashMap<>();
         ArrayDeque<String> queue = new ArrayDeque<>();
