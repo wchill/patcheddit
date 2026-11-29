@@ -7,6 +7,7 @@
 
 package app.morphe.patches.reddit.customclients.joey.ads
 
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
@@ -19,6 +20,7 @@ val disableAdsPatch = morpheBytecodePatch(
     description = "Prevents ads and their loading placeholders in Joey.",
     default = true,
     extensionPatch = ExtensionPatches.Joey,
+    category = PatchCategory.ADS,
 ) { setting ->
     dependsOn(disablePiracyDetectionPatch)
 

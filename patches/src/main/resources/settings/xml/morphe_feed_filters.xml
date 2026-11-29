@@ -70,16 +70,19 @@
             android:dialogMessage="Enter one subreddit: flair rule per line. Use Help* to match any flair starting with Help, exact:Help* to match a literal asterisk, or regex: for a regular expression."
             android:defaultValue="" />
         <CheckBoxPreference
-            android:key="morphe_feed_filter_zero_post"
-            android:title="Hide zero-karma posts"
+            android:key="morphe_feed_filter_enable_post_score"
+            android:title="Filter posts by karma"
+            android:summary="Apply the minimum and maximum post scores below."
             android:defaultValue="false" />
         <EditTextPreference
             android:key="morphe_feed_filter_min_post_score"
+            android:dependency="morphe_feed_filter_enable_post_score"
             android:title="Minimum post score"
             android:dialogMessage="Hide posts with a lower score. Leave blank for no minimum."
             android:defaultValue="" />
         <EditTextPreference
             android:key="morphe_feed_filter_max_post_score"
+            android:dependency="morphe_feed_filter_enable_post_score"
             android:title="Maximum post score"
             android:dialogMessage="Hide posts with a higher score. Leave blank for no maximum."
             android:defaultValue="" />
@@ -116,16 +119,19 @@
             android:dialogMessage="Enter one subreddit: flair rule per line. Use Help* to match any flair starting with Help, exact:Help* to match a literal asterisk, or regex: for a regular expression."
             android:defaultValue="" />
         <CheckBoxPreference
-            android:key="morphe_feed_filter_non_positive_comment"
-            android:title="Hide zero- or negative-karma comments"
+            android:key="morphe_feed_filter_enable_comment_score"
+            android:title="Filter comments by karma"
+            android:summary="Apply the minimum and maximum comment scores below."
             android:defaultValue="false" />
         <EditTextPreference
             android:key="morphe_feed_filter_min_comment_score"
+            android:dependency="morphe_feed_filter_enable_comment_score"
             android:title="Minimum comment score"
             android:dialogMessage="Hide comments with a lower score. Leave blank for no minimum."
             android:defaultValue="" />
         <EditTextPreference
             android:key="morphe_feed_filter_max_comment_score"
+            android:dependency="morphe_feed_filter_enable_comment_score"
             android:title="Maximum comment score"
             android:dialogMessage="Hide comments with a higher score. Leave blank for no maximum."
             android:defaultValue="" />

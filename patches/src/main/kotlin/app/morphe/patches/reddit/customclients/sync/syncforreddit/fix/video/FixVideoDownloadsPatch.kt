@@ -2,6 +2,7 @@ package app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.video
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
@@ -17,6 +18,7 @@ val fixVideoDownloadsPatch = morpheBytecodePatch(
     description = "Fixes a bug in Sync's MPD parser resulting in only the audio-track being saved.",
     default = true,
     extensionPatch = ExtensionPatches.Sync,
+    category = PatchCategory.MEDIA,
 ) { setting ->
     dependsOn(ExtensionPatches.Sync)
 

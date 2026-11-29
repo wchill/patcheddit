@@ -54,11 +54,11 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     private static final String BOOST_PACKAGE = "com.rubenmayayo.reddit";
     private static final List<String> SECTION_ORDER = Arrays.asList(
             "morphe_category_interface",
-            "morphe_category_feed",
             "morphe_category_navigation",
-            "morphe_category_links",
-            "morphe_category_comments_posting",
+            "morphe_category_feed",
             "morphe_category_content_filtering",
+            "morphe_category_comments_posting",
+            "morphe_category_links",
             "morphe_category_media",
             "morphe_category_undelete",
             "morphe_category_login_api",
@@ -94,6 +94,7 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
         screen = getIntent().getStringExtra(SCREEN);
         if (screen == null || screen.startsWith("morphe_category_")) {
             OAuthSettings.migrateLegacyPreferences(this);
+            FeedFilterSettings.preserveExistingScoreFilters(PatchSettings.preferences(this));
             addPreferencesFromResource(resource("xml", BOOST_PACKAGE.equals(getPackageName())
                     ? "morphe_boost_settings_skeleton" : "morphe_settings"));
             setTitle(resource("string", "morphe_settings_title"));

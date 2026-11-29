@@ -50,6 +50,19 @@ public final class FeedFilterSettings {
         return cached;
     }
 
+    static void preserveExistingScoreFilters(SharedPreferences preferences) {
+        if (!isPatchIncluded()) return;
+        Map<String, ?> values = preferences.getAll();
+        SharedPreferences.Editor editor = null;
+        for (FeedFilterRules.Metric metric : FeedFilterRules.Metric.values()) {
+            String key = metric.toggleKey();
+            if (key == null || values.containsKey(key) || !hasSavedLimit(values, metric)) continue;
+            if (editor == null) editor = preferences.edit();
+            editor.putBoolean(key, true);
+        }
+        if (editor != null) editor.apply();
+    }
+
     static FeedFilterRules compile(Map<String, ?> values) {
         FeedFilterRules.Builder builder = new FeedFilterRules.Builder();
         for (FeedFilterRules.Toggle toggle : FeedFilterRules.Toggle.values()) {
@@ -62,6 +75,8 @@ public final class FeedFilterSettings {
             }
         }
         for (FeedFilterRules.Metric metric : FeedFilterRules.Metric.values()) {
+            String key = metric.toggleKey();
+            if (key != null && values.containsKey(key) && !Boolean.TRUE.equals(values.get(key))) continue;
             String min = text(values, metric.key(true));
             String max = text(values, metric.key(false));
             if (min.isEmpty() && max.isEmpty()) continue;
@@ -81,6 +96,10 @@ public final class FeedFilterSettings {
             }
         }
         return builder.build();
+    }
+
+    private static boolean hasSavedLimit(Map<String, ?> values, FeedFilterRules.Metric metric) {
+        return !text(values, metric.key(true)).trim().isEmpty() || !text(values, metric.key(false)).trim().isEmpty();
     }
 
     private static String text(Map<String, ?> values, String key) {

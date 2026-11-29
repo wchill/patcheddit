@@ -38,7 +38,10 @@ private fun permanentNsfwOption(menu: Patch, compatible: Array<Compatibility>) =
             manifest.documentElement.getAttribute("package")
         }
         document("res/xml/${morpheMenuResource(packageName)}.xml").use { target ->
-            contentFilteringSection(target).appendChild(target.createElement("CheckBoxPreference").apply {
+            val section = contentFilteringSection(target)
+            val safety = target.createElement("PreferenceCategory").apply { setAttribute("android:title", "Safety") }
+            section.insertBefore(safety, section.firstChild)
+            safety.appendChild(target.createElement("CheckBoxPreference").apply {
                 setAttribute("android:key", "morphe_enable_mature_content_lock")
                 setAttribute("android:title", "@string/morphe_mature_content_lock_title")
                 setAttribute("android:summary", "@string/morphe_mature_content_lock_summary")

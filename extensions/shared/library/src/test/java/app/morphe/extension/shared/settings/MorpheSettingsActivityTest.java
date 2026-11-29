@@ -48,7 +48,8 @@ public class MorpheSettingsActivityTest {
                 "morphe_category_comments_posting",
                 "morphe_category_advanced",
                 "morphe_category_ads_tracking",
-                "morphe_category_undelete"
+                "morphe_category_undelete",
+                "morphe_category_content_filtering"
         ));
 
         sections.sort(Comparator.comparingInt(key ->
@@ -56,8 +57,9 @@ public class MorpheSettingsActivityTest {
 
         assertEquals(Arrays.asList(
                 "morphe_category_interface",
-                "morphe_category_feed",
                 "morphe_category_navigation",
+                "morphe_category_feed",
+                "morphe_category_content_filtering",
                 "morphe_category_comments_posting",
                 "morphe_category_undelete",
                 "morphe_category_ads_tracking",

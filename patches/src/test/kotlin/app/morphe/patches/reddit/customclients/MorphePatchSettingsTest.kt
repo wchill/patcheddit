@@ -129,7 +129,19 @@ class MorphePatchSettingsTest {
             assertSame(lock, section.childElements().first())
             val toggles = elements(menu, "CheckBoxPreference").filter { it != lock }
             val editors = elements(menu, "EditTextPreference")
-            assertTrue(toggles.any { it.getAttribute("android:key") == "morphe_feed_filter_non_positive_comment" })
+            assertTrue(toggles.none {
+                it.getAttribute("android:key") in setOf("morphe_feed_filter_non_positive_comment", "morphe_feed_filter_zero_post")
+            })
+            for (item in listOf("post", "comment")) {
+                val key = "morphe_feed_filter_enable_${item}_score"
+                val toggle = toggles.single { it.getAttribute("android:key") == key }
+                assertEquals("Filter ${item}s by karma", toggle.getAttribute("android:title"))
+                for (bound in listOf("min", "max")) {
+                    val editor = editors.single { it.getAttribute("android:key") == "morphe_feed_filter_${bound}_${item}_score" }
+                    assertEquals(key, editor.getAttribute("android:dependency"))
+                    assertSame(toggle.parentNode, editor.parentNode)
+                }
+            }
             assertTrue(editors.map { it.getAttribute("android:key") }.containsAll(listOf(
                 "morphe_feed_filter_post_domain",
                 "morphe_feed_filter_subreddit_post_domain",
@@ -191,6 +203,26 @@ class MorphePatchSettingsTest {
         for (control in controls) {
             assertEquals(dependencies.getValue(control.getAttribute("android:key")).ifEmpty { "morphe_patch_inline_media" },
                 control.getAttribute("android:dependency"))
+        }
+    }
+
+    @Test
+    fun groupsMediaByPurposeAndKeepsInlineOptionsWithTheirMasterSwitch() {
+        for (path in listOf("settings/xml/morphe_settings.xml", "boost/xml/morphe_boost_settings_skeleton.xml")) {
+            val menu = resource(path)
+            val video = "morphe_patch_fix_video_downloads"
+            val inline = "morphe_patch_inline_media"
+            val media = spec(video).copy(category = "Media")
+            addMorphePatchPreference(menu, switch(), media)
+            addMorphePatchPreference(menu, switch(), media.copy(key = inline), resource("settings/xml/morphe_rif_inline_media.xml"))
+            groupMorpheSettings(menu)
+            val section = menu.documentElement.childElements().single { it.getAttribute("android:key") == "morphe_category_media" }
+            val groups = section.childElements()
+            assertEquals(listOf("Inline previews", "Playback and downloads"), groups.map { it.getAttribute("android:title") })
+            assertEquals(inline, groups[0].childElements().first().getAttribute("android:key"))
+            val width = groups[0].childElements().single { it.getAttribute("android:key") == "morphe_inline_max_width" }
+            assertEquals("morphe_inline_limit_width", width.getAttribute("android:dependency"))
+            assertEquals(video, groups[1].childElements().single().getAttribute("android:key"))
         }
     }
 

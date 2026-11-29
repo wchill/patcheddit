@@ -249,7 +249,7 @@ public class ModelFeedFilterTest {
 
     @Test
     public void leavesTheThreadHeaderAndRemovesMatchingRepliesWithTheirBranches() throws JSONException {
-        FeedFilterRules rules = new FeedFilterRules.Builder().enable(ZERO_POST)
+        FeedFilterRules rules = new FeedFilterRules.Builder().range(POST_SCORE, "1", "")
                 .rules(COMMENT_BODY, " global word \nregex:^Offer [0-9]+$")
                 .rules(SUBREDDIT_COMMENT_BODY, "java: regex:(?i)\\bscoped\\b")
                 .rules(COMMENT_USER_FLAIR, "java: Reader")
@@ -288,16 +288,17 @@ public class ModelFeedFilterTest {
         String body = new JSONObject().put("json", new JSONObject().put("errors", new JSONArray())
                 .put("data", new JSONObject().put("things", batch))).toString();
         FeedFilterRules.Builder builder = new FeedFilterRules.Builder();
-        FeedFilterRules nonPositive = builder.enable(NON_POSITIVE_COMMENT).build();
+        FeedFilterRules nonPositive = builder.range(COMMENT_SCORE, "1", "").build();
         assertEquals(List.of("positiveControversial", "hiddenScore", "missingScore", "keptContinuation"),
                 ids(render(more(annotate(body)), nonPositive)));
         assertEquals(List.of("hiddenScore", "missingScore", "keptContinuation"),
                 ids(render(more(annotate(body)), builder.enable(CONTROVERSIAL_COMMENT).build())));
         String posts = listing(with(post("zero", "java", "", null, null), "score", 0),
                 with(post("negative", "java", "", null, null), "score", -1),
+                with(post("minimum", "java", "", null, null), "score", 1),
                 with(with(post("hidden", "java", "", null, null), "score", 0), "hide_score", true)).toString();
-        assertEquals(List.of("negative", "hidden"), ids(render(children(new JSONObject(annotate(posts))),
-                new FeedFilterRules.Builder().enable(ZERO_POST).build())));
+        assertEquals(List.of("minimum", "hidden"), ids(render(children(new JSONObject(annotate(posts))),
+                new FeedFilterRules.Builder().range(POST_SCORE, "1", "").build())));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.morphe.patches.reddit.customclients.sync.syncforreddit.fix.thumbnail
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
@@ -11,6 +12,7 @@ val fixPostThumbnailsPatch = morpheBytecodePatch(
     description = "Fixes loading post thumbnails by correcting their URLs.",
     default = true,
     extensionPatch = ExtensionPatches.Sync,
+    category = PatchCategory.MEDIA,
 ) { setting ->
 
     compatibleWith(*AppCompatibility.SyncForReddit)

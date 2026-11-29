@@ -34,7 +34,7 @@ public final class FeedFilterRules {
     private static final int MAX_RULE_LENGTH = 512;
 
     public enum Toggle {
-        BLOCKED_DISTINGUISHED, BLOCKED_ALL, ZERO_POST, NON_POSITIVE_COMMENT, CONTROVERSIAL_COMMENT;
+        BLOCKED_DISTINGUISHED, BLOCKED_ALL, CONTROVERSIAL_COMMENT;
 
         public String key() {
             return PREFIX + name().toLowerCase(Locale.ROOT);
@@ -67,6 +67,10 @@ public final class FeedFilterRules {
 
         public String key(boolean minimum) {
             return PREFIX + (minimum ? "min_" : "max_") + name().toLowerCase(Locale.ROOT);
+        }
+
+        public String toggleKey() {
+            return this == POST_COMMENT_COUNT ? null : PREFIX + "enable_" + name().toLowerCase(Locale.ROOT);
         }
 
         public void validate(String minimum, String maximum) {
@@ -304,11 +308,7 @@ public final class FeedFilterRules {
         Object score = data.get("score");
         if (score instanceof Number && !Boolean.TRUE.equals(data.get("score_hidden"))
                 && !Boolean.TRUE.equals(data.get("hide_score"))) {
-            double value = ((Number) score).doubleValue();
-            if (post ? (value == 0 && has(Toggle.ZERO_POST)) : (value <= 0 && has(Toggle.NON_POSITIVE_COMMENT))) {
-                return true;
-            }
-            if (outside(post ? Metric.POST_SCORE : Metric.COMMENT_SCORE, value)) return true;
+            if (outside(post ? Metric.POST_SCORE : Metric.COMMENT_SCORE, ((Number) score).doubleValue())) return true;
         }
         if (post) {
             Object count = data.get("num_comments");
