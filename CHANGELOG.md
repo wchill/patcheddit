@@ -1,3 +1,16 @@
+# [2.6.0-dev.5](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.4...v2.6.0-dev.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* **rif:** Resolve crash on old Android versions ([ea80108](https://github.com/wchill/patcheddit/commit/ea801085542626afaaf83f835ca7c96d63558651))
+* **sync:** Use separate cache key for user info check ([bff6d1f](https://github.com/wchill/patcheddit/commit/bff6d1f6cbdf378760ae62ae61db0bdf418edcae))
+
+
+### Features
+
+* Add universal content filtering for all apps ([335fe46](https://github.com/wchill/patcheddit/commit/335fe46a6493e4e76bb8630ff2f1384a1e9d35cf))
+
 # [2.6.0-dev.4](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.3...v2.6.0-dev.4) (2026-11-24)
 
 
