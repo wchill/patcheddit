@@ -226,11 +226,12 @@ public final class InlineMedia {
                 bind(body, manager);
                 return false;
             }
+            boolean focused = body.hasWindowFocus();
             for (MediaImage image : images) {
                 android.graphics.Rect visible = new android.graphics.Rect();
-                boolean shown = !closed && body.hasWindowFocus() && body.isShown()
-                        && image.getLocalVisibleRect(visible);
-                if (shown && !image.active && !image.failed) image.load();
+                boolean shown = !closed && body.isShown() && image.getLocalVisibleRect(visible);
+                // The outgoing post can still draw after it loses focus.
+                if (focused && shown && !image.active && !image.failed) image.load();
                 else if (!shown && image.active) image.clear();
             }
             return true;

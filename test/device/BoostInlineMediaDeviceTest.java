@@ -7,18 +7,24 @@
 package app.patcheddit.fixture;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -102,6 +108,7 @@ public final class BoostInlineMediaDeviceTest {
                 activity.setContentView(scroll);
                 return null;
             });
+            previewSurvivesFocusLoss();
             String html = body();
             LinearLayout table = onMain(() -> table(html));
             await(() -> onMain(() -> loaded(table) == 5), "Not all five linked images loaded");
@@ -149,6 +156,49 @@ public final class BoostInlineMediaDeviceTest {
             if (activity != null) onMain(() -> { if (rows != null) rows.removeAllViews(); activity.finish(); return null; });
             restore(preferences, keys, before);
             check(backup.edit().clear().commit(), "Could not clear fixture recovery state");
+        }
+    }
+
+    private static void previewSurvivesFocusLoss() throws Exception {
+        LinearLayout table = onMain(() -> table("<p><a href=\"" + BASE + "one.png\">Image</a></p>"));
+        ImageView preview = onMain(() -> previews(table).get(0));
+        await(() -> onMain(() -> preview.getDrawable() != null), "Focus-test preview did not load");
+        Drawable loaded = onMain(preview::getDrawable);
+        Dialog overlay = onMain(() -> {
+            Dialog dialog = new Dialog(activity);
+            TextView label = new TextView(activity);
+            label.setText("Focus test");
+            dialog.setContentView(label);
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            dialog.show();
+            return dialog;
+        });
+        try {
+            await(() -> onMain(() -> !table.hasWindowFocus()), "Overlay did not take window focus");
+            CountDownLatch frame = new CountDownLatch(1);
+            onMain(() -> {
+                table.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                    @Override public boolean onPreDraw() {
+                        table.getViewTreeObserver().removeOnPreDrawListener(this);
+                        frame.countDown();
+                        return true;
+                    }
+                });
+                table.invalidate();
+                return null;
+            });
+            check(frame.await(5, TimeUnit.SECONDS), "Unfocused post did not draw");
+            onMain(() -> {
+                check(!table.hasWindowFocus() && preview.getLocalVisibleRect(new Rect()),
+                        "Fixture preview was not visible in an unfocused window");
+                check(preview.getDrawable() == loaded, "A visible preview was cleared on focus loss");
+                table.setVisibility(View.INVISIBLE);
+                return null;
+            });
+            await(() -> onMain(() -> preview.getDrawable() == null), "The hidden preview retained its drawable");
+        } finally {
+            onMain(() -> { overlay.dismiss(); rows.removeView(table); return null; });
         }
     }
 
