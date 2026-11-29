@@ -1,3 +1,14 @@
+# [2.6.0-dev.7](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.6...v2.6.0-dev.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* Add universal content filtering toggle for each app ([834a659](https://github.com/wchill/patcheddit/commit/834a65902a3dbe1da425ab059627856a720dce84))
+* **boost:** Prevent redraw over history after committed swipe ([a177424](https://github.com/wchill/patcheddit/commit/a1774243d9deb8f455f4b3df29437fa74c907ef2))
+* Improve filtering rules ([fa6c37a](https://github.com/wchill/patcheddit/commit/fa6c37a047834545782a1b3d108a7ee16b6521bc))
+* Reorganize settings ([7780a2f](https://github.com/wchill/patcheddit/commit/7780a2fb57f909b3cea0973df8bc14fed2d7d003))
+* **sync:** Add missing fingerprints for Sync Pro ([72a889c](https://github.com/wchill/patcheddit/commit/72a889cc2acffbf002fc77d2c584dd2ffe230501))
+
 # [2.6.0-dev.6](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.5...v2.6.0-dev.6) (2026-11-29)
 
 
