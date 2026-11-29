@@ -1,3 +1,10 @@
+# [2.6.0-dev.6](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.5...v2.6.0-dev.6) (2026-11-29)
+
+
+### Bug Fixes
+
+* **boost:** Resolve inline media flickering when closing post ([ad563f7](https://github.com/wchill/patcheddit/commit/ad563f703108fff5792ef45849f07e96bf917b10))
+
 # [2.6.0-dev.5](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.4...v2.6.0-dev.5) (2026-11-29)
 
 
