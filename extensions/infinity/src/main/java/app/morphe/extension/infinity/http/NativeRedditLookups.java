@@ -17,6 +17,7 @@ import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
 import app.morphe.extension.shared.fixes.feed.RedditFeedMetadata;
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
+import app.morphe.extension.shared.settings.FeedFilterSettings;
 import okhttp3.Call;
 import okhttp3.Connection;
 import okhttp3.FormBody;
@@ -48,7 +49,8 @@ public final class NativeRedditLookups {
                 || !url.password().isEmpty() || !isHost(url.host())) return proceed(chain, nativeRequest);
         String verb = requestMethod(nativeRequest);
         Object result = interceptReddit(chain, nativeRequest, url, verb);
-        if (!RedditFeedMetadata.matchesRequest(verb, url.host(), url.encodedPath())) return result;
+        if (!FeedFilterSettings.isPatchIncluded()
+                || !RedditFeedMetadata.matchesRequest(verb, url.host(), url.encodedPath())) return result;
         Object finalRequest = responseRequest(result);
         HttpUrl finalUrl = HttpUrl.parse(requestUrl(finalRequest));
         String contentType = responseHeader(result, "Content-Type");

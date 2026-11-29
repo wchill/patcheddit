@@ -367,6 +367,13 @@ public class ModelFeedFilterTest {
     }
 
     @Test
+    public void leavesEligibleLegacyResponseUntouchedWhenFeedFilteringIsNotPatched() throws JSONException {
+        String body = listing(post("direct", "java", "A post", null, null)).toString();
+        assertSame(body, RedditFeedMetadata.annotateLegacyResponse(
+                body, "https://oauth.reddit.com/r/java/hot", 200, "application/json", "GET"));
+    }
+
+    @Test
     public void deliversMetadataForAnExplicitPostLookupWithAllFiltersOff() throws Exception {
         String post = with(post("direct", "java", "A post", null, null), "hide_score", true).toString();
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(new FeedMetadataInterceptor())

@@ -8,6 +8,7 @@ package app.morphe.patches.reddit.customclients
 
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.patches.reddit.customclients.baconreader.misc.settings.baconReaderMorpheSettingsPatch
+import app.morphe.patches.reddit.customclients.boostforreddit.misc.settings.boostMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.infinity.misc.settings.infinityMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.joey.misc.settings.joeyMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.redditisfun.misc.settings.rifMorpheSettingsPatch
@@ -138,6 +139,25 @@ class MorpheSettingsPatchTest {
         }
         assertEquals(14, packages.size)
         assertFalse(packages.contains("com.rubenmayayo.reddit"))
+    }
+
+    @Test
+    fun exposesContentFilteringAsASelectablePatchForEveryClient() {
+        for ((filter, menu) in listOf(
+            baconReaderContentFiltering to baconReaderMorpheSettingsPatch,
+            boostContentFiltering to boostMorpheSettingsPatch,
+            infinityContentFiltering to infinityMorpheSettingsPatch,
+            joeyContentFiltering to joeyMorpheSettingsPatch,
+            rifContentFiltering to rifMorpheSettingsPatch,
+            relayContentFiltering to relayMorpheSettingsPatch,
+            syncContentFiltering to syncSettings,
+        )) {
+            assertEquals("Universal content filtering", filter.name)
+            assertEquals("Content filtering", filter.category)
+            assertEquals(menu.compatibility, filter.compatibility)
+            assertEquals(setOf(menu), filter.dependencies)
+            assertFalse(filter in menu.dependencies)
+        }
     }
 
     @Test

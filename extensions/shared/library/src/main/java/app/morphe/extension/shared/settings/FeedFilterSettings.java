@@ -25,7 +25,12 @@ public final class FeedFilterSettings {
 
     private FeedFilterSettings() {}
 
+    public static boolean isPatchIncluded() {
+        return false;
+    }
+
     public static FeedFilterRules current() {
+        if (!isPatchIncluded()) return EMPTY;
         FeedFilterRules rules = cached;
         return rules != null ? rules : load();
     }

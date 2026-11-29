@@ -10,6 +10,7 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.Patch
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.baconreader.misc.settings.baconReaderMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.boostforreddit.misc.settings.boostMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.infinity.misc.settings.infinityMorpheSettingsPatch
@@ -20,7 +21,6 @@ import app.morphe.patches.reddit.customclients.sync.syncforreddit.misc.settings.
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
-private const val CATEGORY = "Content filtering"
 private const val TEST_RECEIVER = "app.morphe.extension.shared.settings.MatureContentLockTestReceiver"
 
 private fun permanentNsfwOption(menu: Patch, compatible: Array<Compatibility>) = patch(
@@ -29,7 +29,7 @@ private fun permanentNsfwOption(menu: Patch, compatible: Array<Compatibility>) =
     default = false,
 ) {
     dependsOn(menu)
-    category(CATEGORY)
+    category(PatchCategory.CONTENT_FILTERING)
     compatibleWith(*compatible)
 
     execute {

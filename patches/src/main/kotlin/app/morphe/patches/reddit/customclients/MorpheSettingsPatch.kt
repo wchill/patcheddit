@@ -91,14 +91,6 @@ internal val morpheSettingsResourcesPatch = patch(default = false) {
     }
 
     finalize {
-        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
-        checkNotNull(inputStreamFromBundledResource("settings", "xml/morphe_feed_filters.xml")).use { input ->
-            document(input).use { options ->
-                document("res/xml/${morpheMenuResource(packageName)}.xml").use {
-                    addFeedFilterPreferences(it, options)
-                }
-            }
-        }
         addMorpheApkSettings()
     }
 }

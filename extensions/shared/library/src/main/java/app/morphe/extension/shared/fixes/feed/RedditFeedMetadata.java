@@ -12,6 +12,7 @@ import org.json.JSONTokener;
 import java.util.logging.Logger;
 
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
+import app.morphe.extension.shared.settings.FeedFilterSettings;
 import okhttp3.HttpUrl;
 
 public final class RedditFeedMetadata {
@@ -33,7 +34,8 @@ public final class RedditFeedMetadata {
     }
 
     public static String annotateLegacyResponse(String body, String url, int code, String contentType, String method) {
-        if (url == null || body == null || !shouldReadBody(code, contentType, null)) return body;
+        if (!FeedFilterSettings.isPatchIncluded() || url == null || body == null
+                || !shouldReadBody(code, contentType, null)) return body;
         HttpUrl route = HttpUrl.parse(url);
         return route != null && matchesRequest(method, route.host(), route.encodedPath())
                 ? annotateResponse(body) : body;
