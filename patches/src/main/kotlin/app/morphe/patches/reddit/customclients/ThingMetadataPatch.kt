@@ -186,32 +186,44 @@ internal fun Patch.withThingMetadata(client: ThingMetadataClient) = patch(defaul
                 }
             }
             ThingMetadataClient.SYNC -> {
-                mutableClassDefBy("Lxa/d;").addMetadataMap()
-                val parse = mutableClassDefBy("Lc9/c;").methods.single {
-                    it.matches("a", listOf("Landroid/content/Context;", "I", JSON, "Ljava/util/ArrayList;", "I", "Z", "Z", STRING), "V")
-                }
+                val parse = syncThingParserFingerprint.matchAll(1..1).single().method
                 val row = parse.implementation!!.instructions.withIndex().single { (_, instruction) ->
                     instruction.getReference<MethodReference>()?.toString() ==
                         "Ljava/util/ArrayList;->add($OBJECT)Z" &&
                         (instruction as? FiveRegisterInstruction)?.registerD == 5
                 }.index
                 parse.addInstructionsAtControlFlowLabel(row, "invoke-static {v2, v5}, $CODEC->writeThing($JSON$VALUES)V")
-                val concrete = mutableClassDefBy("Lxa/c;")
-                wrapMorpheHook(concrete, concrete.methods.single { it.matches("c1", emptyList(), VALUES) }, after = """
+                val writer = Fingerprint(
+                    returnType = VALUES, parameters = emptyList(),
+                    strings = listOf("childCount", "comment_filtered"),
+                ).matchAll(1..1).single().method
+                val concrete = mutableClassDefBy(writer.definingClass)
+                val reader = Fingerprint(
+                    returnType = concrete.type, parameters = listOf(CURSOR),
+                    strings = listOf("childCount", "comment_filtered"),
+                ).matchAll(1..1).single().method
+                val cursor = mutableClassDefBy(reader.definingClass)
+                check(concrete.superclass == cursor.type)
+                val model = classDefBy(checkNotNull(cursor.superclass))
+                mutableClassDefBy(checkNotNull(model.superclass)).addMetadataMap()
+                wrapMorpheHook(concrete, writer, after = """
                     invoke-static {p0, v0}, $CODEC->writeValues($CARRIER$VALUES)V
                 """.trimIndent())
-                val cursor = mutableClassDefBy("Lxa/b;")
-                wrapMorpheHook(cursor, cursor.methods.single { it.matches("j1", listOf(CURSOR), concrete.type) }, after = """
+                wrapMorpheHook(cursor, reader, after = """
                     if-eqz v0, :morphe_no_metadata
                     invoke-static {v0, p0}, $CODEC->readCursor($CARRIER$CURSOR)V
                     :morphe_no_metadata
                 """.trimIndent())
-                val helper = mutableClassDefBy("Ll8/a;")
+                val init = Fingerprint(
+                    name = "<clinit>", strings = listOf("childCount", "comment_filtered"),
+                    custom = { _, owner -> owner.superclass == SQLITE_HELPER },
+                ).matchAll(1..1).single().method
+                val helper = mutableClassDefBy(init.definingClass)
                 ensureCacheColumn(helper, "tbl_posts")
-                val init = helper.methods.single { it.name == "<clinit>" }
-                val fields = helper.fields.single { it.name == "a" && it.type == "[Ljava/lang/String;" }
                 val assignment = init.implementation!!.instructions.withIndex().single { (_, instruction) ->
-                    instruction.opcode == Opcode.SPUT_OBJECT && instruction.getReference<FieldReference>()?.toString() == fields.toString()
+                    instruction.opcode == Opcode.SPUT_OBJECT && instruction.getReference<FieldReference>()?.let {
+                        it.definingClass == helper.type && it.type == "[Ljava/lang/String;"
+                    } == true
                 }
                 val register = (assignment.value as OneRegisterInstruction).registerA
                 init.addInstructionsAtControlFlowLabel(assignment.index, """

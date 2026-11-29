@@ -204,9 +204,9 @@ account and Gold requests in Volley's native coalescer with scripted replies.
 Use `--arg expect-collision=true` on an affected build to reproduce the crash
 without making live Reddit requests.
 
-`SyncFeedFilterDeviceTest` exercises the stock Sync listing parser with Patcheddit
-and native keyword rules, including the thread-header and non-listing bypasses,
-and native comment collapse and hide behavior.
+`SyncFeedFilterDeviceTest` exercises the stock listing parser on Sync Free and
+Pro, including native keyword rules, cache metadata, the thread-header and
+non-listing bypasses, and native comment collapse and hide behavior.
 
 On an APK with **Universal content filtering**, run
 `--suite app.patcheddit.fixture.FeedFilterRuleEditorDeviceTest` with

@@ -36,13 +36,14 @@ public final class SyncFeedFilterDeviceTest {
 
     private static void verifyFilters(Context context) throws Exception {
         ClassLoader loader = context.getClassLoader();
+        boolean pro = context.getPackageName().endsWith(".pro");
         Class<?> settings = loader.loadClass("app.morphe.extension.shared.settings.PatchSettings");
         SharedPreferences preferences = (SharedPreferences) settings.getMethod("preferences", Context.class)
                 .invoke(null, context);
         String oldRule = preferences.getString(TITLE_RULE, null);
         String oldCommentRule = preferences.getString(COMMENT_RULE, null);
         String oldMode = preferences.getString(COMMENT_MODE, null);
-        Class<?> filters = loader.loadClass("t7.m");
+        Class<?> filters = loader.loadClass(pro ? "e7.m" : "t7.m");
         @SuppressWarnings("unchecked")
         List<String> keywords = (List<String>) filters.getMethod("c", int.class)
                 .invoke(filters.getMethod("e").invoke(null), 0);
@@ -52,7 +53,7 @@ public final class SyncFeedFilterDeviceTest {
             keywords.add("stock-only");
             check(preferences.edit().putString(TITLE_RULE, "patcheddit-only").commit(), "Could not set title rule");
 
-            Class<?> parser = loader.loadClass("c9.c");
+            Class<?> parser = loader.loadClass(pro ? "n8.c" : "c9.c");
             Method parse = parser.getMethod("b", Context.class, int.class, JSONObject.class,
                     ArrayList.class, boolean.class, String.class);
             Class<?> metadata = loader.loadClass("app.morphe.extension.shared.fixes.feed.RedditFeedMetadata");
@@ -61,7 +62,10 @@ public final class SyncFeedFilterDeviceTest {
             JSONObject patched = post(annotate, "patcheddit-only");
             JSONObject stock = post(annotate, "stock-only");
 
-            check(parse(parse, context, allowed, false, "frontpage").size() == 1, "Visible post was dropped");
+            var visible = parse(parse, context, allowed, false, "frontpage");
+            check(visible.size() == 1, "Visible post was dropped");
+            check(visible.get(0).getAsString("patcheddit_metadata").contains("feedFilter"),
+                    "The native cache row was missing the matching metadata snapshot");
             check(parse(parse, context, patched, false, "frontpage").isEmpty(), "Patcheddit match reached the feed cache");
             check(parse(parse, context, stock, false, "frontpage").isEmpty(), "The stock keyword filter was bypassed");
             check(parse(parse, context, patched, true, null).size() == 1, "Filtered post's thread header was dropped");
@@ -70,7 +74,7 @@ public final class SyncFeedFilterDeviceTest {
             check(preferences.edit().remove(TITLE_RULE).commit(), "Could not clear title rule");
             check(parse(parse, context, patched, false, "frontpage").size() == 1,
                     "The post did not return after parsing again with the rule off");
-            verifyCommentBranches(loader, preferences);
+            verifyCommentBranches(loader, preferences, pro);
         } finally {
             keywords.clear();
             keywords.addAll(oldKeywords);
@@ -82,10 +86,10 @@ public final class SyncFeedFilterDeviceTest {
         }
     }
 
-    private static void verifyCommentBranches(ClassLoader loader, SharedPreferences prefs) throws Exception {
+    private static void verifyCommentBranches(ClassLoader loader, SharedPreferences prefs, boolean pro) throws Exception {
         check(prefs.edit().putString(COMMENT_RULE, "patcheddit-comment").putString(COMMENT_MODE, "collapse").commit(),
                 "Could not set comment collapse mode");
-        Method collapse = loader.loadClass("y8.g")
+        Method collapse = loader.loadClass(pro ? "j8.g" : "y8.g")
                 .getMethod("morpheCollapseFilteredComments", ArrayList.class, int.class);
         var header = row("header", 0, null, null);
         var parent = row("parent", 0, "t3_header", "patcheddit-comment");

@@ -43,8 +43,13 @@ private const val LIST = "Ljava/util/List;"
 private const val ARRAY_LIST = "Ljava/util/ArrayList;"
 private const val CURSOR = "Landroid/database/Cursor;"
 private const val STRING = "Ljava/lang/String;"
-private const val SYNC_COMMENTS = "Lya/d;"
 private const val SYNC_CURSOR = "Lapp/morphe/extension/syncforreddit/SyncModelFeedCursor;"
+
+internal val syncThingParserFingerprint = Fingerprint(
+    isStatic = true, returnType = "V",
+    parameters = listOf("Landroid/content/Context;", "I", JSON, ARRAY_LIST, "I", "Z", "Z", STRING),
+    strings = listOf("comment_filtered", "Flair filter excluded a post!"),
+)
 
 internal val infinityModelFeedFilterPatch = patch(default = false) {
     execute {
@@ -186,11 +191,7 @@ private fun MutableMethod.skipHiddenInfinityComment(commentModel: String) {
 
 internal val syncModelFeedFilterPatch = patch(default = false) {
     execute {
-        val parse = Fingerprint(
-            definingClass = "Lc9/c;", returnType = "V",
-            parameters = listOf("Landroid/content/Context;", "I", JSON, ARRAY_LIST, "I", "Z", "Z", STRING),
-            strings = listOf("comment_filtered", "Flair filter excluded a post!"),
-        ).method
+        val parse = syncThingParserFingerprint.matchAll(1..1).single().method
         val code = parse.implementation!!.instructions
         val commentFlag = code.indexOfFirst { it.getReference<StringReference>()?.string == "comment_filtered" }
         val stockFlair = code.indexOfFirst {
@@ -221,33 +222,48 @@ internal val syncModelFeedFilterPatch = patch(default = false) {
             ExternalLabel("stock_post_filter", code[stockPostFilter]),
         )
 
-        val comments = mutableClassDefBy(SYNC_COMMENTS)
-        val loadComments = comments.methods.single {
-            it.name == "b1" && it.parameterTypes == listOf(CURSOR) && it.returnType == "V"
+        val loadComments = Fingerprint(
+            returnType = "V", parameters = listOf(CURSOR),
+            strings = listOf("Cursor loaded: ", "CommentsPresenterImpl", "new_comment"),
+        ).matchAll(1..1).single().method
+        val comments = mutableClassDefBy(loadComments.definingClass)
+        val loadCode = loadComments.implementation!!.instructions
+        val setCursor = loadCode.mapNotNull { it.getReference<MethodReference>() }.single {
+            it.definingClass == comments.type && it.parameterTypes == listOf(CURSOR) && it.returnType == "Z"
         }
-        check(loadComments.implementation!!.instructions.any {
-            it.getReference<MethodReference>()?.toString() == "$SYNC_COMMENTS->g1($CURSOR)Z"
-        })
+        val previous = comments.methods.single { it.toString() == setCursor.toString() }
+            .implementation!!.instructions.mapNotNull { it.getReference<FieldReference>() }
+            .distinctBy { it.toString() }.single { it.definingClass == comments.type && it.type == CURSOR }
+        val focus = loadCode.mapNotNull { it.getReference<FieldReference>() }
+            .distinctBy { it.toString() }.single { it.definingClass == comments.type && it.type == STRING }
         // Supply the same cursor to the presenter, navigation, and adapter so visible positions
         // agree. The focus ID identifies an explicit comment lookup; leave those cursors alone.
         loadComments.addInstructions(0, """
-            iget-object v0, p0, $SYNC_COMMENTS->s:$CURSOR
-            iget-object v1, p0, $SYNC_COMMENTS->d:$STRING
+            iget-object v0, p0, $previous
+            iget-object v1, p0, $focus
             invoke-static {p1, v0, v1}, $SYNC_CURSOR->comments($CURSOR$CURSOR$STRING)$CURSOR
             move-result-object p1
         """)
 
         val request = Fingerprint(
-            name = "parseNetworkResponse", definingClass = "Ly8/g;",
+            name = "parseNetworkResponse",
             strings = listOf("level", "collapsed", "childCount", "childIds"),
-        ).method
+        ).matchAll(1..1).single().method
+        val packRows = request.implementation!!.instructions.mapNotNull { it.getReference<MethodReference>() }.single {
+            it.parameterTypes == listOf(LIST, STRING, "I") && it.returnType == "[Landroid/content/ContentValues;"
+        }
         val collapse = mutableClassDefBy(request.definingClass).reuseSyncCollapse(request)
         val more = Fingerprint(
-            name = "parseNetworkResponse", definingClass = "Ly8/f;",
+            name = "parseNetworkResponse",
             strings = listOf("things", "kind", "more"),
-        ).method
+            custom = { method, _ -> method.implementation?.instructions?.any {
+                it.getReference<MethodReference>()?.toString() == packRows.toString()
+            } == true },
+        ).matchAll(1..1).single().method
         val moreCode = more.implementation!!.instructions
-        val packMore = moreCode.withIndex().single { (_, insn) -> insn.getReference<MethodReference>()?.toString() == SYNC_PACK }
+        val packMore = moreCode.withIndex().single { (_, insn) ->
+            insn.getReference<MethodReference>()?.toString() == packRows.toString()
+        }
         val moreRows = (packMore.value as FiveRegisterInstruction).registerC
         val start = (moreCode[packMore.index - 2] as TwoRegisterInstruction).registerA
         more.addInstructions(packMore.index - 2, """
@@ -256,8 +272,6 @@ internal val syncModelFeedFilterPatch = patch(default = false) {
         """.trimIndent())
     }
 }
-
-private const val SYNC_PACK = "Lc9/b;->a(${LIST}${STRING}I)[Landroid/content/ContentValues;"
 
 private fun MutableClass.reuseSyncCollapse(request: MutableMethod): MutableMethod {
     val stock = request.implementation!!
