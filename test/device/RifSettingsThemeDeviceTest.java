@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.util.TypedValue;
 
@@ -27,20 +28,19 @@ public final class RifSettingsThemeDeviceTest {
             check(theme != 0, "Missing RIF theme " + name);
             Activity nativeSettings = launch(context, NATIVE_SETTINGS);
             try {
-                int expectedColor = onMain(() -> {
+                int linkColor = onMain(() -> {
                     // Set the theme inherited by the pause callback without editing saved preferences.
                     nativeSettings.getTheme().applyStyle(theme, true);
                     return resolveColor(nativeSettings, android.R.attr.textColorLink);
                 });
                 PreferenceActivity settings = (PreferenceActivity) launch(context, PATCH_SETTINGS);
                 try {
-                    onMain(() -> {
-                        check(settings.getListView().getCount() > 0, "Patcheddit preferences did not render");
-                        check(settings.getActionBar() != null, "Patcheddit lost its action bar");
-                        check(resolveColor(settings, android.R.attr.textColorLink) == expectedColor,
-                                "Patcheddit did not inherit RIF's link color for " + name);
-                        return null;
-                    });
+                    verifyScreen(settings, linkColor);
+                    verifySubmenu(settings, "morphe_category_feed", linkColor);
+                    verifySubmenu(settings, "morphe_category_content_filtering", linkColor);
+                    verifySubmenu(settings, "morphe_category_media", linkColor);
+                    verifySubmenu(settings, "morphe_category_diagnostics", linkColor,
+                            "morphe_exception_log", "morphe_crash_logs");
                 } finally {
                     finish(settings);
                 }
@@ -48,6 +48,54 @@ public final class RifSettingsThemeDeviceTest {
                 finish(nativeSettings);
             }
         }
+    }
+
+    private static void verifySubmenu(PreferenceActivity parent, String key, int linkColor, String... children)
+            throws Exception {
+        var instrumentation = PatchedditInstrumentation.instance;
+        var monitor = instrumentation.addMonitor(PATCH_SETTINGS, null, false);
+        PreferenceActivity submenu;
+        try {
+            onMain(() -> {
+                Preference preference = parent.findPreference(key);
+                check(preference != null, "Missing settings entry: " + key);
+                var click = preference.getOnPreferenceClickListener();
+                if (click != null) {
+                    check(click.onPreferenceClick(preference), "Could not open settings entry: " + key);
+                } else {
+                    check(preference.getIntent() != null, "Missing intent for settings entry: " + key);
+                    parent.startActivity(preference.getIntent());
+                }
+                return null;
+            });
+            submenu = (PreferenceActivity) monitor.waitForActivityWithTimeout(5_000);
+            check(submenu != null, "Settings did not open: " + key);
+        } finally {
+            instrumentation.removeMonitor(monitor);
+        }
+        try {
+            verifyScreen(submenu, linkColor);
+            for (String child : children) verifySubmenu(submenu, child, linkColor);
+        } finally {
+            finish(submenu);
+        }
+    }
+
+    private static void verifyScreen(PreferenceActivity activity, int linkColor) throws Exception {
+        PatchedditInstrumentation.instance.waitForIdleSync();
+        onMain(() -> {
+            var list = activity.getListView();
+            var adapter = list.getAdapter();
+            check(adapter.getCount() > 0, "Patcheddit preferences did not render");
+            check(activity.getActionBar() != null, "Patcheddit lost its action bar");
+            check(resolveColor(activity, android.R.attr.textColorLink) == linkColor,
+                    "Patcheddit did not inherit RIF's link color");
+            check(resolveColor(activity, android.R.attr.colorAccent) == linkColor,
+                    "Patcheddit's framework accent did not resolve to RIF's link color");
+            // Crash-prone category headers may start offscreen.
+            for (int i = 0; i < adapter.getCount(); i++) adapter.getView(i, null, list);
+            return null;
+        });
     }
 
     private static Activity launch(Context context, String component) {

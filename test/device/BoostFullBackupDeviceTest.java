@@ -46,12 +46,16 @@ public final class BoostFullBackupDeviceTest {
     private static final String LOCAL = "patcheddit.fixture.destination_only";
 
     public static void run(Context context, Bundle arguments) throws Exception {
-        if ("diagnostics".equals(arguments.getString("phase"))) {
+        String phase = arguments.getString("phase");
+        if ("legacy".equals(phase)) {
+            check(android.os.Build.VERSION.SDK_INT < 26, "Run this phase on Android 7");
+            verifyActions(context, false);
+        } else if ("diagnostics".equals(phase)) {
             verifyDebugLogging(context);
-        } else if ("verify".equals(arguments.getString("phase"))) {
+        } else if ("verify".equals(phase)) {
             verifyRestored(context);
         } else {
-            verifyActions(context);
+            verifyActions(context, true);
             stageRestore(context, Integer.parseInt(arguments.getString("version-offset", "0")));
         }
     }
@@ -98,7 +102,7 @@ public final class BoostFullBackupDeviceTest {
         assertions.get(10, TimeUnit.SECONDS);
     }
 
-    private static void verifyActions(Context context) throws Exception {
+    private static void verifyActions(Context context, boolean fullBackupAvailable) throws Exception {
         var instrumentation = PatchedditInstrumentation.instance;
         String type = "com.rubenmayayo.reddit.BackupActivity";
         var monitor = instrumentation.addMonitor(type, null, false);
@@ -111,8 +115,8 @@ public final class BoostFullBackupDeviceTest {
             instrumentation.removeMonitor(monitor);
         }
         FutureTask<Void> checkActions = new FutureTask<>(() -> {
-            checkBackupRow(activity, "export", "Export full backup");
-            checkBackupRow(activity, "import", "Import full backup");
+            checkBackupRow(activity, "export", "Export full backup", fullBackupAvailable);
+            checkBackupRow(activity, "import", "Import full backup", fullBackupAvailable);
             activity.finish();
             return null;
         });
@@ -120,11 +124,15 @@ public final class BoostFullBackupDeviceTest {
         checkActions.get(10, TimeUnit.SECONDS);
     }
 
-    private static void checkBackupRow(Activity activity, String action, String title) {
+    private static void checkBackupRow(Activity activity, String action, String title, boolean fullBackupAvailable) {
         int id = activity.getResources().getIdentifier(action + "_settings", "id", activity.getPackageName());
         View existing = activity.findViewById(id);
         check(existing != null && existing.hasOnClickListeners(), "Native settings-only action was removed: " + action);
         View full = activity.getWindow().getDecorView().findViewWithTag("morphe_full_backup_" + action);
+        if (!fullBackupAvailable) {
+            check(full != null && !full.isShown(), "Full backup action is visible on Android 7");
+            return;
+        }
         check(full instanceof ViewGroup && full.isShown() && full.hasOnClickListeners(),
                 "Full backup action is unavailable or is not a settings row: " + action);
 

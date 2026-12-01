@@ -18,7 +18,8 @@ val rifMorpheSettingsPatch = morphePreferencesPatch(
     nativeSettingsTheme = mapOf(
         "android:actionBarStyle" to "@android:style/Widget.Material.ActionBar",
         "android:actionBarSplitStyle" to "@android:style/Widget.Material.ActionBar",
-        // Legacy framework EditTextPreferences also need an inverse link color.
+        // Legacy category headers and edit dialogs need colors that survive the theme copy.
+        "android:colorAccent" to "?android:attr/textColorLink",
         "android:textColorLinkInverse" to "?android:attr/textColorLink",
     ),
 )

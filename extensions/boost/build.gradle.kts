@@ -19,6 +19,7 @@ dependencies {
 
 android {
     defaultConfig {
-        minSdk = 26
+        // The extension also runs inside Boost on Android 7; keep runtime SDK guards in its DEX.
+        minSdk = 24
     }
 }

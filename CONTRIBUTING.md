@@ -267,11 +267,13 @@ run `JoeyAdsDeviceTest` with `--suite app.patcheddit.fixture.JoeyAdsDeviceTest`
 and `--source test/device/JoeyAdsDeviceTest.java`. The fixture simulates the
 billing result after the grace period expires without changing the device clock.
 
-## RIF settings theme device test
+## Settings theme device tests
 
-Run on Android 7.1 (API 25), where a missing framework action-bar color can
-crash settings. Install the patched RIF free and Platinum APKs with their
-matching test keys, then run:
+On Android 7.1 (API 25), shared settings use a framework light or dark palette
+when the client doesn't provide a legacy-compatible overlay. This keeps
+unresolved host theme attributes out of framework preference layouts. To test
+rif's legacy overlay, install patched RIF Free and Platinum
+APKs with **Universal content filtering** and their matching test keys, then run:
 
 ```sh
 python3 -B test/run_device_tests.py \
@@ -282,8 +284,16 @@ python3 -B test/run_device_tests.py \
   --source test/device/RifSettingsThemeDeviceTest.java
 ```
 
-The fixture opens Patcheddit settings with RIF's light and dark themes without
-changing the saved theme.
+The RIF fixture opens Patcheddit settings, Feed, Content filtering, Media,
+Diagnostics, and both log screens in light and dark without changing the saved
+theme. On Android 16 with system Dark theme off, run
+`InfinitySettingsThemeDeviceTest` on Infinity Plus and Patreon to verify their
+forced Dark and AMOLED palettes in Patcheddit. The fixture restores the theme
+preferences after testing.
+
+On Android 7, run `BoostFullBackupDeviceTest` with `--arg phase=legacy` to check
+that patched Boost starts and shows only its native settings-only backup actions.
+The full backup/restore fixture still requires Android 8 or newer.
 
 ## RIF inline-media device tests
 
