@@ -1,3 +1,10 @@
+# [2.6.0-dev.8](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.7...v2.6.0-dev.8) (2026-12-01)
+
+
+### Bug Fixes
+
+* Resolve crash for all apps when opening settings menu on older Android versions ([b57e698](https://github.com/wchill/patcheddit/commit/b57e698bec5374c5fa582a232d9048d8f6ac6893))
+
 # [2.6.0-dev.7](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.6...v2.6.0-dev.7) (2026-11-29)
 
 

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T21:38:55",
-  "description": "# [2.6.0-dev.7](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.6...v2.6.0-dev.7) (2026-11-29)\n\n\n### Bug Fixes\n\n* Add universal content filtering toggle for each app ([834a659](https://github.com/wchill/patcheddit/commit/834a65902a3dbe1da425ab059627856a720dce84))\n* **boost:** Prevent redraw over history after committed swipe ([a177424](https://github.com/wchill/patcheddit/commit/a1774243d9deb8f455f4b3df29437fa74c907ef2))\n* Improve filtering rules ([fa6c37a](https://github.com/wchill/patcheddit/commit/fa6c37a047834545782a1b3d108a7ee16b6521bc))\n* Reorganize settings ([7780a2f](https://github.com/wchill/patcheddit/commit/7780a2fb57f909b3cea0973df8bc14fed2d7d003))\n* **sync:** Add missing fingerprints for Sync Pro ([72a889c](https://github.com/wchill/patcheddit/commit/72a889cc2acffbf002fc77d2c584dd2ffe230501))",
-  "download_url": "https://github.com/wchill/patcheddit/releases/download/v2.6.0-dev.7/patches-2.6.0-dev.7.mpp",
-  "signature_download_url": "https://github.com/wchill/patcheddit/releases/download/v2.6.0-dev.7/patches-2.6.0-dev.7.mpp.asc",
-  "version": "2.6.0-dev.7"
+  "created_at": "2026-12-01T20:06:33",
+  "description": "# [2.6.0-dev.8](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.7...v2.6.0-dev.8) (2026-12-01)\n\n\n### Bug Fixes\n\n* Resolve crash for all apps when opening settings menu on older Android versions ([b57e698](https://github.com/wchill/patcheddit/commit/b57e698bec5374c5fa582a232d9048d8f6ac6893))",
+  "download_url": "https://github.com/wchill/patcheddit/releases/download/v2.6.0-dev.8/patches-2.6.0-dev.8.mpp",
+  "signature_download_url": "https://github.com/wchill/patcheddit/releases/download/v2.6.0-dev.8/patches-2.6.0-dev.8.mpp.asc",
+  "version": "2.6.0-dev.8"
 }
