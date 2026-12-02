@@ -92,7 +92,8 @@ dependencies {
     vendoredGuava(libs.guava.android)
     vendoredJackson(libs.jackson.databind)
     vendoringR8(libs.r8.vendoring)
-    implementation(files(vendoredGuavaJar).builtBy(vendorGuava))
+    // Client extensions consuming the shared library as compileOnly also need this for R8.
+    api(files(vendoredGuavaJar).builtBy(vendorGuava))
     api(files(vendoredJacksonJar).builtBy(vendorJackson))
     testImplementation("junit:junit:4.13.2")
     testImplementation(libs.okhttp)

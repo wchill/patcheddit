@@ -9,6 +9,8 @@ import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.util.concurrent.TimeUnit;
 
+import app.morphe.extension.shared.requests.RedditNetworkThrottle;
+import app.morphe.extension.shared.requests.RedditThrottlingInterceptor;
 import okhttp3.Authenticator;
 import okhttp3.CookieJar;
 import okhttp3.OkHttpClient;
@@ -75,6 +77,12 @@ public final class SafeRedirects {
     }
 
     private Reply connectionRequest(URI uri, String method, String authorization, int timeout) throws IOException {
+        try (RedditNetworkThrottle.Permit ignored = RedditNetworkThrottle.acquire(uri)) {
+            return readRedirect(uri, method, authorization, timeout);
+        }
+    }
+
+    private Reply readRedirect(URI uri, String method, String authorization, int timeout) throws IOException {
         HttpURLConnection connection = factory == null ? openConnection(uri) : factory.open(uri);
         try {
             connection.setInstanceFollowRedirects(false);
@@ -107,6 +115,7 @@ public final class SafeRedirects {
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .retryOnConnectionFailure(false)
+                .addNetworkInterceptor(new RedditThrottlingInterceptor())
                 .build();
 
         static Reply request(URI uri, String method, String authorization, int timeout) throws IOException {

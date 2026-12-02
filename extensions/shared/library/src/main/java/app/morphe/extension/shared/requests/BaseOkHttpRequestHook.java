@@ -45,6 +45,10 @@ public abstract class BaseOkHttpRequestHook {
             }
         }
 
+        Interceptor throttle = new RedditThrottlingInterceptor();
+        if (!contains(builder.networkInterceptors(), throttle)) {
+            builder.addNetworkInterceptor(throttle);
+        }
         for (Interceptor interceptor : INSTANCE.getNetworkInterceptors()) {
             if (!contains(builder.networkInterceptors(), interceptor)) {
                 builder.addNetworkInterceptor(interceptor);

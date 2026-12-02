@@ -38,6 +38,14 @@ Use `RedditRouteResponseShim` for Reddit API interceptors that match the outgoin
 Use a predicate for dynamic routes; filters that inspect the final response URL after redirects
 should keep that check on the response.
 
+Reddit HTTP requests to `reddit.com` and its subdomains share a per-process Guava `RateLimiter`
+for 20 starts per second and a semaphore for 20 active exchanges. Apply both at the exchange
+boundary, after cache lookups, and release the slot when the response body finishes or closes.
+
+The shared `/api/morechildren` fallback returns each branch parent-first. If an upstream
+error defers children, use Reddit's `more` rows to place the continuations. The request
+identifies the post and child IDs, but not their parents.
+
 To pass extra data to a native post or comment model, write a `patchedditMetadata` object
 inside the Thing's `data`. Patches can read and modify it using
 `ThingMetadataCarrier.getPatchedditMetadata()`; the map is mutable and never null.

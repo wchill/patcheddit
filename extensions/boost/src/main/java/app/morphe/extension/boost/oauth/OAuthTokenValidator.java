@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import app.morphe.extension.shared.requests.RedditThrottlingInterceptor;
 import okhttp3.Credentials;
 import okhttp3.FormBody;
 import okhttp3.OkHttpClient;
@@ -39,6 +40,7 @@ public final class OAuthTokenValidator {
                 .callTimeout(30, TimeUnit.SECONDS)
                 .followRedirects(false)
                 .followSslRedirects(false)
+                .addNetworkInterceptor(new RedditThrottlingInterceptor())
                 .build());
     }
 

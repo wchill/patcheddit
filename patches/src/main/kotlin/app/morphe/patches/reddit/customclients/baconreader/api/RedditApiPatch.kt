@@ -24,6 +24,7 @@ val redditApiPatch = redditApiPatch(
     fixMoreComments,
     fixSLinksPatch,
     baconReaderRAllPatch,
+    apacheThrottlePatch,
 )
 
 @Suppress("unused")
