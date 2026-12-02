@@ -197,7 +197,8 @@ public final class InlineMedia {
                 if (!image.failed) {
                     result.setSpan(image, position, result.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
-                result.setSpan(image.failed ? new URLSpan(image.url) : new PreviewLink(image.url),
+                // Send the source URL to Relay's link listener, not Glide's preview URL.
+                result.setSpan(image.failed ? new URLSpan(image.link) : new PreviewLink(image.link),
                         position, result.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 if (image.end < source.length() && source.charAt(image.end) != '\n') result.append('\n');
                 cursor = image.end;

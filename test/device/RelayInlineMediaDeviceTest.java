@@ -38,6 +38,7 @@ import java.util.concurrent.FutureTask;
 
 public final class RelayInlineMediaDeviceTest {
     private static final String KEY = "morphe_patch_inline_media", KEEP = "morphe_relay_inline_keep_urls";
+    private static final String IGNORE_TAPS = "morphe_inline_ignore_taps";
     private static final String PREVIEW = "app.morphe.extension.relay.media.InlineMedia$Preview";
     private static final String URL = "https://preview.redd.it/PatchedditFixture/";
     private static final String QUERY = "?s=fixture%2Fsignature&run=" + System.nanoTime();
@@ -58,7 +59,8 @@ public final class RelayInlineMediaDeviceTest {
         Map<String, ?> before = new HashMap<>(prefs.getAll());
         restore(backup, before);
         check(backup.edit().putBoolean("pending", true).commit(), "Could not preserve inline preferences");
-        check(prefs.edit().remove(KEY).remove(KEEP).commit(), "Could not configure default inline options");
+        check(prefs.edit().remove(KEY).remove(KEEP).putBoolean(IGNORE_TAPS, true).commit(),
+                "Could not configure default inline options");
         try {
             onMain(() -> {
                 ScrollView scroll = new ScrollView(activity);
@@ -178,6 +180,23 @@ public final class RelayInlineMediaDeviceTest {
             });
             await(() -> onMain(() -> loaded(comment) == 1 && animation(previews(comment).get(0)).isRunning()),
                     "Relay's rewritten Giphy embed did not animate");
+            String giphyPage = "https://giphy.com/gifs/fixture-PatchedditFixture";
+            onMain(() -> { bind("<p>" + link(giphyPage, "GIF") + "</p>"); return null; });
+            await(() -> onMain(() -> loaded(comment) == 1), "Relay's Giphy page did not render a preview");
+            onMain(() -> {
+                String[] clicked = {null};
+                Class<?> listener = type("reddit.news.listings.common.views.ActiveTextView2$OnLinkClickedListener");
+                Object capture = Proxy.newProxyInstance(loader, new Class<?>[]{listener}, (proxy, method, args) -> {
+                    clicked[0] = (String) args[0];
+                    return null;
+                });
+                comment.getClass().getMethod("setLinkClickedListener", listener).invoke(comment, capture);
+                Rect box = previewBounds(comment, previews(comment).get(0));
+                tap(comment, box.centerX(), box.centerY());
+                check(giphyPage.equals(clicked[0]),
+                        "Relay routed the transformed preview URL: " + clicked[0]);
+                return null;
+            });
             String corrupt = URL + "corrupt.png" + QUERY;
             onMain(() -> { bind("<p>" + link(corrupt, corrupt) + "</p>"); return null; });
             await(() -> onMain(() -> {
@@ -461,7 +480,7 @@ public final class RelayInlineMediaDeviceTest {
     }
     private static void restore(SharedPreferences prefs, Map<String, ?> before) {
         SharedPreferences.Editor edit = prefs.edit();
-        for (String key : new String[]{KEY, KEEP}) {
+        for (String key : new String[]{KEY, KEEP, IGNORE_TAPS}) {
             if (before.containsKey(key)) edit.putBoolean(key, (Boolean) before.get(key)); else edit.remove(key);
         }
         check(edit.commit(), "Could not restore inline media settings");

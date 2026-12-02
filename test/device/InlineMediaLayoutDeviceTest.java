@@ -27,13 +27,18 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.FutureTask;
 
 /** Run on disposable Boost, Relay, and rif installs with inline media included. */
@@ -62,6 +67,7 @@ public final class InlineMediaLayoutDeviceTest {
         Activity host = PatchedditInstrumentation.instance.startActivitySync(new Intent()
                 .setClassName(context, nativeSettings).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
+            if (!boost && !rif) verifyRelayEntry(host);
             PreferenceActivity settings = open(context);
             try {
                 FutureTask<Void> assertions = new FutureTask<>(() -> {
@@ -120,6 +126,71 @@ public final class InlineMediaLayoutDeviceTest {
             PatchedditInstrumentation.instance.runOnMainSync(host::finish);
         }
         System.out.println("Verified 48 layout combinations in both a wide LTR and a narrow RTL body.");
+    }
+
+    private static void verifyRelayEntry(Activity host) throws Exception {
+        var instrumentation = PatchedditInstrumentation.instance;
+        var monitor = instrumentation.addMonitor(PACKAGE + "shared.settings.MorpheSettingsActivity", null, false);
+        try {
+            FutureTask<Void> assertions = new FutureTask<>(() -> {
+                ListView list = relayList(host.getWindow().getDecorView());
+                check(list != null && list.getHeaderViewsCount() == 0 && list.getFooterViewsCount() == 0,
+                        "Relay menu must use its native adapter without extra list headers or footers");
+                var adapter = list.getAdapter();
+                View entry = adapter.getView(0, null, list);
+                View general = adapter.getView(1, null, list);
+                List<TextView> custom = new ArrayList<>(), nativeText = new ArrayList<>();
+                collectText(entry, custom);
+                collectText(general, nativeText);
+                check(custom.size() == 2 && nativeText.size() == 2
+                                && "Patcheddit".contentEquals(custom.get(0).getText())
+                                && "General".contentEquals(nativeText.get(0).getText()),
+                        "Patcheddit did not precede Relay's General row");
+                layout(entry, 720);
+                layout(general, 720);
+                check(entry.getHeight() == general.getHeight(), "Relay settings row height differs");
+                for (int i = 0; i < custom.size(); i++) {
+                    TextView ours = custom.get(i), stock = nativeText.get(i);
+                    check(ours.getId() == stock.getId() && ours.getLeft() == stock.getLeft()
+                                    && ours.getTop() == stock.getTop()
+                                    && ours.getTextSize() == stock.getTextSize()
+                                    && ours.getCurrentTextColor() == stock.getCurrentTextColor()
+                                    && Objects.equals(ours.getTypeface(), stock.getTypeface()),
+                            "Relay settings text does not use native spacing and typography");
+                }
+                boolean detailPane = list.getChoiceMode() == ListView.CHOICE_MODE_SINGLE;
+                if (detailPane) check(list.getCheckedItemPosition() == 1, "Relay did not initially select General");
+                check(list.performItemClick(entry, 0, adapter.getItemId(0)), "Relay row did not recognize the click");
+                if (detailPane) check(list.getCheckedItemPosition() == 1, "Opening Patcheddit changed the native selection");
+                return null;
+            });
+            instrumentation.runOnMainSync(assertions);
+            assertions.get();
+            Activity opened = monitor.waitForActivityWithTimeout(5000);
+            check(opened != null, "Relay's first row did not open Patcheddit settings");
+            instrumentation.runOnMainSync(opened::finish);
+        } finally {
+            instrumentation.removeMonitor(monitor);
+        }
+    }
+
+    private static ListView relayList(View view) {
+        if (view instanceof ListView list && list.getAdapter() != null
+                && list.getAdapter().getClass().getName().equals("reddit.news.adapters.PreferenceHeaderAdapter")) {
+            return list;
+        }
+        if (view instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) {
+            ListView found = relayList(group.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static void collectText(View view, List<TextView> text) {
+        if (view instanceof TextView value) text.add(value);
+        if (view instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) {
+            collectText(group.getChildAt(i), text);
+        }
     }
 
     private static void verifyHoldDelay(PreferenceActivity settings, SharedPreferences prefs) {
