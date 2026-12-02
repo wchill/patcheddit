@@ -11,12 +11,25 @@ import static org.junit.Assert.assertNull;
 
 import org.junit.Test;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import app.morphe.extension.shared.fixes.feed.FeedFilterMetadata;
+import app.morphe.extension.shared.requests.ThingMetadataCarrier;
+
+import static app.morphe.extension.boost.http.reddit.ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY;
+
 public class ArchiveRetryMergeTest {
     @SuppressWarnings("unused")
-    static class Contribution {
-        String extraEmoji;
+    static class Contribution implements ThingMetadataCarrier {
+        private final Map<String, Object> metadata = new HashMap<>();
         String morpheArchiveRetry;
         String author = "[deleted]";
+
+        @Override
+        public Map<String, Object> getPatchedditMetadata() {
+            return metadata;
+        }
     }
 
     static final class Model extends Contribution {
@@ -36,7 +49,7 @@ public class ArchiveRetryMergeTest {
 
     private static Model failed() {
         Model model = new Model();
-        model.extraEmoji = "warning";
+        model.getPatchedditMetadata().put(EXTRA_EMOJI_CONTEXT_KEY, "warning");
         model.morpheArchiveRetry = "snapshot";
         return model;
     }
@@ -51,7 +64,8 @@ public class ArchiveRetryMergeTest {
         after.body = "Recovered content";
         after.author = "original_author";
         after.ratio = 0.75;
-        after.extraEmoji = "removed";
+        after.getPatchedditMetadata().put(EXTRA_EMOJI_CONTEXT_KEY, "removed");
+        current.getPatchedditMetadata().put("otherPatch", true);
 
         ArchiveRetryMerge.apply(current, new Model(), after, FIELDS);
 
@@ -61,8 +75,25 @@ public class ArchiveRetryMergeTest {
         assertEquals(true, current.saved);
         assertEquals(11, current.score);
         assertEquals(false, current.collapsed);
-        assertEquals("removed", current.extraEmoji);
+        assertEquals("removed", current.getPatchedditMetadata().get(EXTRA_EMOJI_CONTEXT_KEY));
+        assertEquals(true, current.getPatchedditMetadata().get("otherPatch"));
         assertNull(current.morpheArchiveRetry);
+    }
+
+    @Test
+    public void liveRefreshReplacesTheFeedSnapshotWithoutOverwritingOtherPatchMetadata() {
+        Model current = new Model();
+        current.getPatchedditMetadata().put("otherPatch", true);
+        current.getPatchedditMetadata().put(FeedFilterMetadata.KEY, Map.of("author_is_blocked", true));
+        Model fresh = new Model();
+        Map<String, Object> freshSnapshot = Map.of("author_is_blocked", false);
+        fresh.getPatchedditMetadata().put(FeedFilterMetadata.KEY, freshSnapshot);
+
+        ArchiveRetryMerge.refreshFeedMetadata(current, fresh);
+        assertEquals(freshSnapshot, current.getPatchedditMetadata().get(FeedFilterMetadata.KEY));
+
+        ArchiveRetryMerge.refreshFeedMetadata(current, new Model());
+        assertEquals(Map.of("otherPatch", true), current.getPatchedditMetadata());
     }
 
     @Test
@@ -74,7 +105,7 @@ public class ArchiveRetryMergeTest {
         assertEquals("[removed]", current.body);
         assertEquals("[deleted]", current.author);
         assertEquals(10, current.score);
-        assertNull(current.extraEmoji);
+        assertNull(current.getPatchedditMetadata().get(EXTRA_EMOJI_CONTEXT_KEY));
         assertNull(current.morpheArchiveRetry);
     }
 
@@ -105,7 +136,7 @@ public class ArchiveRetryMergeTest {
         assertEquals(0.5, current.ratio, 0);
         assertEquals(true, current.saved);
         assertEquals(false, current.collapsed);
-        assertNull(current.extraEmoji);
+        assertNull(current.getPatchedditMetadata().get(EXTRA_EMOJI_CONTEXT_KEY));
         assertNull(current.morpheArchiveRetry);
     }
 }

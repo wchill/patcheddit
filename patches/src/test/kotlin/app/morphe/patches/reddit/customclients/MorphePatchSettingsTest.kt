@@ -17,7 +17,6 @@ import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.boostforreddit.misc.settings.boostMorpheSettingsPatch
 import app.morphe.patches.reddit.customclients.boostforreddit.misc.settings.addBoostSettings
 import app.morphe.patches.reddit.customclients.boostforreddit.misc.settings.groupBoostLinkSettings
-import app.morphe.patches.reddit.customclients.sync.syncforlemmy.misc.settings.syncMorpheSettingsPatch as lemmySettings
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -103,8 +102,8 @@ class MorphePatchSettingsTest {
     fun usesTheCorrespondingMenuForEverySupportedPackage() {
         val clients = AppCompatibility.BaconReader + AppCompatibility.Boost + AppCompatibility.Infinity +
             AppCompatibility.JoeyForReddit + AppCompatibility.RedditIsFun + AppCompatibility.Relay +
-            AppCompatibility.SyncForReddit + arrayOf(AppCompatibility.SyncForLemmy)
-        assertEquals(16, clients.size)
+            AppCompatibility.SyncForReddit
+        assertEquals(15, clients.size)
         for (client in clients) {
             val packageName = assertNotNull(client.packageName)
             assertEquals(
@@ -116,16 +115,74 @@ class MorphePatchSettingsTest {
     }
 
     @Test
-    fun keepsBoostControlsOutOfTheSkeletonAndPreservesTheExactSliderRangeAndDefault() {
+    fun addsTheSameOptInFeedFiltersToBothMenusWithoutReplacingTheNsfwLock() {
+        for (path in listOf("settings/xml/morphe_settings.xml", "boost/xml/morphe_boost_settings_skeleton.xml")) {
+            val menu = resource(path)
+            val section = contentFilteringSection(menu)
+            val lock = (menu.createElement("CheckBoxPreference")).apply {
+                setAttribute("android:key", "morphe_enable_mature_content_lock")
+                section.appendChild(this)
+            }
+            addFeedFilterPreferences(menu, resource("settings/xml/morphe_feed_filters.xml"))
+
+            assertSame(section, contentFilteringSection(menu))
+            assertSame(lock, section.childElements().first())
+            val toggles = elements(menu, "CheckBoxPreference").filter { it != lock }
+            val editors = elements(menu, "EditTextPreference")
+            assertTrue(toggles.none {
+                it.getAttribute("android:key") in setOf("morphe_feed_filter_non_positive_comment", "morphe_feed_filter_zero_post")
+            })
+            for ((metric, title) in listOf(
+                "post_score" to "Filter posts by karma",
+                "comment_score" to "Filter comments by karma",
+                "post_comment_count" to "Filter posts by number of comments",
+            )) {
+                val key = "morphe_feed_filter_enable_$metric"
+                val toggle = toggles.single { it.getAttribute("android:key") == key }
+                assertEquals(title, toggle.getAttribute("android:title"))
+                for (bound in listOf("min", "max")) {
+                    val editor = editors.single { it.getAttribute("android:key") == "morphe_feed_filter_${bound}_$metric" }
+                    assertEquals(key, editor.getAttribute("android:dependency"))
+                    assertSame(toggle.parentNode, editor.parentNode)
+                }
+            }
+            val ruleScreens = elements(menu, "PreferenceScreen").filter {
+                it.getAttribute("android:key").startsWith("morphe_feed_filter_")
+            }
+            assertEquals(setOf("muted_authors", "post_title", "subreddit_post_title", "post_domain",
+                "subreddit_post_domain", "post_community", "post_flair", "post_user_flair",
+                "comment_body", "subreddit_comment_body", "comment_user_flair"),
+                ruleScreens.map { it.getAttribute("android:key").removePrefix("morphe_feed_filter_") }.toSet())
+            for (screen in ruleScreens) {
+                val (explanation, rules) = screen.childElements()
+                assertEquals("Preference", explanation.tagName)
+                assertEquals("false", explanation.getAttribute("android:selectable"))
+                assertTrue(explanation.getAttribute("android:summary").isNotBlank())
+                assertEquals("PreferenceCategory", rules.tagName)
+                assertTrue(rules.getAttribute("android:title").isNotBlank())
+            }
+            val postTypes = elements(menu, "MultiSelectListPreference").single()
+            assertEquals("morphe_feed_filter_post_types", postTypes.getAttribute("android:key"))
+            val mode = elements(menu, "ListPreference").single {
+                it.getAttribute("android:key") == "morphe_feed_filter_comment_mode"
+            }
+            assertEquals("Comment filtering mode", mode.getAttribute("android:title"))
+            assertEquals("collapse", mode.getAttribute("android:defaultValue"))
+            assertEquals("morphe_feed_filter_comments", (mode.parentNode as Element).getAttribute("android:key"))
+            assertTrue(toggles.all { it.getAttribute("android:defaultValue") == "false" })
+            assertTrue(editors.all { it.getAttribute("android:defaultValue") == "" })
+        }
+    }
+
+    @Test
+    fun keepsBoostControlsOutOfTheSkeletonAndAddsTheLabeledDismissalSlider() {
         val menu = resource("boost/xml/morphe_boost_settings_skeleton.xml")
         assertEquals(0, menu.documentElement.childElements().size)
         val options = resource("boost/xml/morphe_boost_image_dismiss_options.xml")
         addMorphePatchPreference(menu, switch(), spec("morphe_patch_image_tuning"), options)
-        val slider = elements(menu, "SeekBarPreference").single()
-        assertEquals("12", slider.getAttribute("android:min"))
-        assertEquals("100", slider.getAttribute("android:max"))
-        assertEquals("100", slider.getAttribute("android:defaultValue"))
-        assertEquals("true", slider.getAttribute("android:showSeekBarValue"))
+        val slider = elements(menu, "app.morphe.extension.boost.media.ImageDismissSensitivityPreference").single()
+        assertEquals("@layout/morphe_labeled_slider", slider.getAttribute("android:layout"))
+        assertEquals("morphe_boost_image_dismiss_sensitivity", slider.getAttribute("android:key"))
         assertEquals("morphe_patch_image_tuning", slider.getAttribute("android:dependency"))
         assertFalse(keys(menu).contains("morphe_boost_search_show_active_subreddits"))
     }
@@ -157,6 +214,39 @@ class MorphePatchSettingsTest {
         for (control in controls) {
             assertEquals(dependencies.getValue(control.getAttribute("android:key")).ifEmpty { "morphe_patch_inline_media" },
                 control.getAttribute("android:dependency"))
+        }
+    }
+
+    @Test
+    fun groupsMediaByPurposeAndKeepsInlineOptionsWithTheirMasterSwitch() {
+        for ((path, options, inline) in listOf(
+            Triple("settings/xml/morphe_settings.xml", "settings/xml/morphe_rif_inline_media.xml", "morphe_patch_inline_media"),
+            Triple("settings/xml/morphe_settings.xml", "settings/xml/morphe_relay_inline_media.xml", "morphe_patch_inline_media"),
+            Triple("boost/xml/morphe_boost_settings_skeleton.xml", "boost/xml/morphe_boost_inline_media.xml", "morphe_patch_load_all_inline_media"),
+        )) {
+            val menu = resource(path)
+            val video = "morphe_patch_fix_video_downloads"
+            val media = spec(video).copy(category = "Media")
+            addMorphePatchPreference(menu, switch(), media)
+            addMorphePatchPreference(menu, switch(), media.copy(key = inline), resource(options))
+            groupMorpheSettings(menu)
+            val section = menu.documentElement.childElements().single { it.getAttribute("android:key") == "morphe_category_media" }
+            val groups = section.childElements()
+            assertEquals(listOf("Inline previews", "Playback and downloads"), groups.map { it.getAttribute("android:title") })
+            val controls = groups[0].childElements().associateBy { it.getAttribute("android:key") }
+            val client = options.substringAfterLast("/").removePrefix("morphe_").substringBefore("_")
+            val keepUrls = if (client == "rif") "morphe_inline_keep_urls" else "morphe_${client}_inline_keep_urls"
+            val sharedOrder = listOf(inline, "morphe_inline_width_percent", "morphe_inline_alignment", keepUrls)
+            val rifOptions = listOf("morphe_inline_album_navigation", "morphe_inline_autoplay",
+                "morphe_inline_long_press", "morphe_inline_hold_delay")
+            assertEquals(sharedOrder + if (client == "rif") rifOptions else emptyList(), controls.keys.toList())
+            val width = controls.getValue("morphe_inline_width_percent")
+            assertEquals("app.morphe.extension.shared.settings.InlineMediaWidthPreference", width.tagName)
+            assertEquals(inline, width.getAttribute("android:dependency"))
+            val alignment = controls.getValue("morphe_inline_alignment")
+            assertEquals(inline, alignment.getAttribute("android:dependency"))
+            assertEquals("left", alignment.getAttribute("android:defaultValue"))
+            assertEquals(video, groups[1].childElements().single().getAttribute("android:key"))
         }
     }
 
@@ -223,19 +313,6 @@ class MorphePatchSettingsTest {
         assertEquals(null, patch.description)
         assertTrue(boostMorpheSettingsPatch in dependencies(patch))
         assertTrue(morpheSettingsContextPatch in dependencies(patch))
-    }
-
-    @Test
-    fun makesLemmySettingsIndependentOfTheRedditExtensionAndCrashLogging() {
-        val patch = morpheBytecodePatch(name = "Example Lemmy feature",
-            extensionPatch = ExtensionPatches.SyncForLemmy) {
-            compatibleWith(AppCompatibility.SyncForLemmy)
-        }
-        val dependencies = dependencies(patch)
-        assertTrue(lemmySettings in dependencies)
-        assertTrue(morpheSettingsContextPatch in dependencies)
-        assertFalse(ExtensionPatches.Sync in dependencies)
-        assertFalse(dependencies.any { it.name == "Log exceptions" })
     }
 
     @Test

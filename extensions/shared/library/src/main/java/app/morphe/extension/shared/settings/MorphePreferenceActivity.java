@@ -7,12 +7,19 @@
 package app.morphe.extension.shared.settings;
 
 import android.app.ActionBar;
+import android.content.Context;
 import android.os.Bundle;
 import android.preference.PreferenceActivity;
 import android.view.MenuItem;
 
 @SuppressWarnings("deprecation")
 public abstract class MorphePreferenceActivity extends PreferenceActivity {
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        MorpheSettingsStyle.applyHostNightMode(this);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         MorpheSettingsStyle.applyTheme(this);

@@ -35,10 +35,10 @@ public final class ImageDismissTuning {
     private static final String PREF_KEY =
             "morphe_boost_image_dismiss_sensitivity";
 
-    private static final int NATIVE_VALUE = 12;
+    static final int NATIVE_VALUE = 12;
     private static final int DEFAULT_VALUE = 100;
     private static final int FLING_ONLY_VALUE = 50;
-    private static final int MAX_VALUE = 100;
+    static final int MAX_VALUE = 100;
 
     private static final float NATIVE_BACK_FACTOR = 0.15f;
     private static final float MAX_BACK_FACTOR = 0.10f;
@@ -122,7 +122,7 @@ public final class ImageDismissTuning {
         }
     }
 
-    private static int selectedValue(Context context) {
+    static int selectedValue(Context context) {
         SharedPreferences preferences =
                 PreferenceManager
                         .getDefaultSharedPreferences(context);

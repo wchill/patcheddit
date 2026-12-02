@@ -7,6 +7,7 @@
 
 package app.morphe.patches.reddit.customclients.redditisfun.ads
 
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
@@ -18,6 +19,7 @@ val fakePremiumPatch = morpheBytecodePatch(
     description = "Allows using pro features without ads.",
     default = true,
     extensionPatch = ExtensionPatches.RIF,
+    category = PatchCategory.ADS,
 ) { setting ->
     compatibleWith(AppCompatibility.RedditIsFunFree)
 

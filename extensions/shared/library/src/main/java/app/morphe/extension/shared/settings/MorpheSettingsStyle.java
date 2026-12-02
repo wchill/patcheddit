@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.ActionBar;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.drawable.Drawable;
@@ -32,6 +33,8 @@ import android.widget.TextView;
 final class MorpheSettingsStyle {
     private static boolean installed;
     private static Resources.Theme nativeTheme;
+    private static int nativeNightOverride;
+    private static boolean nativeLightTheme;
     private static Drawable.ConstantState toolbarBackground;
     private static Typeface titleTypeface;
     private static float titleSize;
@@ -52,6 +55,9 @@ final class MorpheSettingsStyle {
                 Resources.Theme snapshot = activity.getResources().newTheme();
                 snapshot.setTo(activity.getTheme());
                 nativeTheme = snapshot;
+                int nightMode = nightMode(activity.getResources());
+                nativeNightOverride = nightMode == nightMode(application.getResources()) ? 0 : nightMode;
+                nativeLightTheme = isLightTheme(activity);
                 View decor = activity.getWindow().getDecorView();
                 View toolbar = findToolbar(decor);
                 Drawable background = null;
@@ -80,11 +86,52 @@ final class MorpheSettingsStyle {
         });
     }
 
+    static void applyHostNightMode(Activity activity) {
+        if (nativeNightOverride == 0) return;
+        // A theme copy keeps resource references, which must resolve under the host's night qualifier.
+        Configuration override = new Configuration();
+        override.uiMode = nativeNightOverride;
+        activity.applyOverrideConfiguration(override);
+    }
+
+    private static int nightMode(Resources resources) {
+        return resources.getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+    }
+
     static void applyTheme(Activity activity) {
-        if (nativeTheme != null) activity.getTheme().setTo(nativeTheme);
+        Resources.Theme theme = activity.getTheme();
+        int overlay = MorpheSettings.resourceId(activity, "style", "MorpheSettingsFrameworkOverlay");
+        if (Build.VERSION.SDK_INT <= 25 && !hasLegacyActionBarOverride(activity.getResources(), overlay)) {
+            // Copied app themes can leave dangling references inside Android 7's framework widgets.
+            // Use a clean framework palette for inflation; applyWindow still copies native toolbar styling.
+            boolean light = nativeTheme == null ? isLightTheme(activity) : nativeLightTheme;
+            Resources.Theme framework = activity.getResources().newTheme();
+            framework.applyStyle(light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material, true);
+            theme.setTo(framework);
+            return;
+        }
+        if (nativeTheme != null) theme.setTo(nativeTheme);
         // Keep the host's colors and typography, with a framework action bar for shared preferences.
-        activity.getTheme().applyStyle(MorpheSettings.resourceId(
-                activity, "style", "MorpheSettingsFrameworkOverlay"), true);
+        theme.applyStyle(overlay, true);
+    }
+
+    private static boolean hasLegacyActionBarOverride(Resources resources, int overlay) {
+        // rif supplies its own tested legacy framework styles and link colors.
+        Resources.Theme overrides = resources.newTheme();
+        overrides.applyStyle(overlay, true);
+        TypedValue value = new TypedValue();
+        return overrides.resolveAttribute(android.R.attr.actionBarStyle, value, false)
+                && value.type == TypedValue.TYPE_REFERENCE && value.data == android.R.style.Widget_Material_ActionBar;
+    }
+
+    private static boolean isLightTheme(Activity activity) {
+        TypedValue background = new TypedValue();
+        if (activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true)
+                && background.type >= TypedValue.TYPE_FIRST_COLOR_INT
+                && background.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            return lightBar(background.data, Color.WHITE);
+        }
+        return nightMode(activity.getResources()) != Configuration.UI_MODE_NIGHT_YES;
     }
 
     static void applyWindow(PreferenceActivity activity) {

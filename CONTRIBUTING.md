@@ -34,6 +34,48 @@ In `execute` and `finalize`, call patcher functions such as `document()`,
 `resourceFile()`, and `mutableClassDefBy()` directly rather than passing a
 patch context to helpers.
 
+Use `RedditRouteResponseShim` for Reddit API interceptors that match the outgoing request.
+Use a predicate for dynamic routes; filters that inspect the final response URL after redirects
+should keep that check on the response.
+
+To pass extra data to a native post or comment model, write a `patchedditMetadata` object
+inside the Thing's `data`. Patches can read and modify it using
+`ThingMetadataCarrier.getPatchedditMetadata()`; the map is mutable and never null.
+Use patch-specific keys and JSON-compatible values. Native cache and Parcel bindings carry
+the map with the Thing; there is no separate metadata store. Do not put credentials or
+account identifiers in cached metadata.
+
+`patchedditMetadata.feedFilter` contains the inputs for feed rules, even when the rules
+are off. The network hooks only attach metadata; `ModelFeedFilter` evaluates the
+snapshot at the native feed and comment hooks. Blocked-author rules use Reddit's
+`author_is_blocked` flag in that snapshot, not a separate block-list request. Each new
+response replaces the snapshot, including when the flag is false or absent. Hidden
+scores are not copied.
+
+Sync applies Patcheddit post rules in its stock listing parser, before accepted posts
+are cached. Refresh the listing after changing rules to fetch posts omitted by the old
+rules. In hide mode, comment rules prune branches at cursor handoff. In collapse mode,
+the listing keeps its native rows and uses Sync's stock collapsed-children mechanism,
+not the separate `comment_filtered` flag. The other clients likewise run collapse
+matching at their native comment initialization paths, not in view binding.
+
+## Vendoring extension dependencies
+
+Shade bundled third-party code under `app.morphe.extension.vendored` and shrink only the vendored input in that pass.
+The shared extension runs isolated R8 passes for Guava and Jackson. Keep their entry points in
+`proguard-vendored-guava.pro` and `proguard-vendored-jackson.pro`; the normal extension keep rules stay unchanged.
+Use the original artifact configurations `vendoredGuava` and `vendoredJackson` for offline license notices.
+JVM-side patch code and tools use the unshaded Jackson dependency. Do not add a second JSON library to the Android payload.
+
+The archive HTTP helpers, Arctic Shift and Wayback clients, throttles, and Arctic Shift preference
+live in `:extensions:shared:library`. Clients pass their own Markdown renderer when merging Arctic
+Shift content into a Reddit response. Boost depends on the compiled shared library rather than
+adding its source directories to Boost. It retains its native OkHttp and Reddit bindings.
+
+The Room-backed archive cache is part of `:extensions:shared:library`. Extension preparation relocates
+Room, SQLite, and coroutines under `app.morphe.extension.vendored` to avoid host-library conflicts.
+Keep the existing `undelete_cache.db` name and schema compatible when changing cache code.
+
 ## Updating Boost's library mapping
 
 `scripts/update_boost_mapping.py` transfers the previous vetted `mapping.txt`
@@ -67,6 +109,9 @@ A match identifies a symbol, not unchanged
 behavior. APK resources, reflection, native code, and patch behavior still need
 their usual audits.
 
+When using Boost's existing resources in injected bytecode, look up their IDs
+by type and name with `resourceId` rather than copying numeric IDs from an APK.
+
 Exit status `0` means the mapping is complete with no body differences; `2`
 means review is required; `1` means an input/extraction error or a mismatch
 against an optional benchmark. An incomplete/conflicting mapping is not
@@ -92,9 +137,176 @@ those mappings.
 Both complete and review-required results are supported.
 Its report is saved to `build/boost-mapping-tests/recovery.json`.
 
+## Listing and refresh-rate device tests
+
+On a disposable APK signed with the fixture key, run `RAllDeviceTest` with
+**Reddit API fixes** applied. Pass `--arg stock=baconreader` for BaconReader to
+exercise its Apache request path as well as OkHttp. The fixture preserves the
+query and headers and checks that unrelated routes are left alone without using
+the live Reddit service.
+
+Run `AdaptiveRefreshRateDeviceTest` with **Prefer high refresh rate** applied.
+It checks the settings switch and the Android window and view hints with the
+switch on, off, and back on. For Boost, pass
+`--arg preference=morphe_boost_prefer_high_refresh_rate`.
+
+## Share links and native media device tests
+
+Run `ShareLinksDeviceTest` against a disposable, package-renamed APK with
+**Reddit API fixes** applied and the same signing key as the fixture. The suite
+requires an `app.patcheddit.rollout.*` package because it replaces HTTPS
+transport in that process. It covers shared post/comment routing, user links,
+redirect chains, tracking removal, comment context, and failure fallback.
+It seeds fake tokens in each client's native session and checks that direct
+and wrapped `/s/` links resolve when anonymous requests are blocked, without
+sending the bearer to the public web host or to link wrappers.
+Boost also exercises direct Android app links through its external activity.
+Infinity checks that share links use the native guest OAuth session when signed out.
+Joey adds permalink cases; RIF checks its external image link
+filters and exercises image routing through the in-app router and WebView,
+including the Matrix redirect cache.
+
+```sh
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package "$DISPOSABLE_PACKAGE" --keystore "$FIXTURE_KEYSTORE" \
+  --suite app.patcheddit.fixture.ShareLinksDeviceTest \
+  --source test/device/ShareLinksDeviceTest.java --arg stock=joey
+```
+
+Use `stock=baconreader`, `boost`, `joey`, `relay` (including Pro), `rif`,
+`platinum`, `syncforreddit`, or `infinity` as appropriate. The resolver uses synthetic
+responses, not a Reddit account. The RIF fixture checks external intent matching
+without launching MainActivity because a package-renamed build still refers to
+stock content providers at startup.
+
+On a disposable Boost APK with **Reddit API fixes**, run `BoostHistoryDeviceTest`
+with `--suite app.patcheddit.fixture.BoostHistoryDeviceTest` and
+`--source test/device/BoostHistoryDeviceTest.java` (no `stock` argument).
+It checks native History pagination and that other requests still complete
+while a History page is waiting for a response.
+
+On a disposable Infinity APK with **Reddit API fixes**, run
+`--suite app.patcheddit.fixture.InfinityApiLookupsDeviceTest` with
+`--source test/device/InfinityApiLookupsDeviceTest.java`. Use `--arg stock=plus`
+or `--arg stock=patreon` for 8.4.0, or `--arg stock=legacy-plus` for Plus 8.1.4.
+The fixture exercises the native HTTP call path with fake Reddit replies, including
+gallery repair with a bounded image header request.
+
+`BaconReaderSyncCommentVideoDeviceTest` exercises the native player handoff
+with **Fix comment video links** applied. Pass `--arg stock=baconreader` for a
+package-renamed BaconReader fixture.
+
+On a disposable Sync APK with **Reddit API fixes**, run `SyncUserInfoCacheDeviceTest`
+using `--suite app.patcheddit.fixture.SyncUserInfoCacheDeviceTest` and
+`--source test/device/SyncUserInfoCacheDeviceTest.java`. It overlaps Sync's
+account and Gold requests in Volley's native coalescer with scripted replies.
+Use `--arg expect-collision=true` on an affected build to reproduce the crash
+without making live Reddit requests.
+
+`SyncFeedFilterDeviceTest` exercises the stock listing parser on Sync Free and
+Pro, including native keyword rules, cache metadata, the thread-header and
+non-listing bypasses, and native comment collapse and hide behavior.
+
+On an APK with **Universal content filtering**, run
+`--suite app.patcheddit.fixture.FeedFilterRuleEditorDeviceTest` with
+`--source test/device/FeedFilterRuleEditorDeviceTest.java`. It exercises the
+the comment-count toggle, the comment filtering mode selector, global and
+per-subreddit rule lists, and cancellation and confirmation of deletion. `BoostCommentCollapseDeviceTest`
+also checks that Boost can reopen filtered branches and collapses matching
+branches inserted by **Load more**. Both fixtures restore their preferences.
+
+With **Fix Redgifs API** applied to Joey or BaconReader, the Redgifs fixture
+checks native playback with a synthetic H.264/AAC clip and scripted metadata.
+Run it on a disposable install signed with the matching fixture key:
+
+```sh
+ffmpeg -i test/device/media/inline-video.mp4 -stream_loop -1 \
+  -i test/device/media/inline-audio.m4a -map 0:v:0 -map 1:a:0 \
+  -c copy -shortest -movflags +faststart /tmp/redgifs-clip.mp4
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package "$DISPOSABLE_PACKAGE" --keystore "$FIXTURE_KEYSTORE" \
+  --suite app.patcheddit.fixture.RedgifsPlaybackDeviceTest \
+  --source test/device/RedgifsPlaybackDeviceTest.java \
+  --asset /tmp/redgifs-clip.mp4 --asset test/device/media/inline-video.mp4 \
+  --arg stock=joey
+```
+
+Use `stock=baconreader` for BaconReader. The fixture does not contact Redgifs.
+
+With **Fix random subreddit** applied, use `RandomSubredditDeviceTest` on a
+disposable, package-renamed APK. The fixture checks the compiled provider
+preference and both request paths without a Reddit account:
+
+```sh
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package "$DISPOSABLE_PACKAGE" --keystore "$FIXTURE_KEYSTORE" \
+  --suite app.patcheddit.fixture.RandomSubredditDeviceTest \
+  --source test/device/RandomSubredditDeviceTest.java --arg stock=joey
+```
+
+Use the appropriate `stock` value: `boost`, `infinity` (Infinity+ 8.4.0),
+`joey`, `relay`, `rif`, `platinum`, or `sync`. With **Log exceptions** applied,
+add `--arg verifyExceptionLog=true` to check that a failed lookup is reported
+without sending any request to the retired Random feed.
+
+With **Reddit API fixes** applied to Relay, run `RelayMediaLinksDeviceTest`
+with `--arg stock=gallery` for Free or `--arg stock=gallery-pro` for Pro and
+the media assets under `test/device/media/`. This checks gallery repair and
+native GIF decoding without requiring **Fix Reddit media link handling**.
+With **Inline media** applied, include `--source test/device/RelayInlineMediaDeviceTest.java`
+and pass `--arg inline=true` (without `stock=gallery` or `stock=gallery-pro`)
+to check preview sizing, comment taps, and scroll anchoring.
+
+## Joey ad-banner device test
+
+On a disposable, package-renamed Joey 2.1.6.5 APK with **Disable ads** applied,
+run `JoeyAdsDeviceTest` with `--suite app.patcheddit.fixture.JoeyAdsDeviceTest`
+and `--source test/device/JoeyAdsDeviceTest.java`. The fixture simulates the
+billing result after the grace period expires without changing the device clock.
+
+## Settings theme device tests
+
+On Android 7.1 (API 25), shared settings use a framework light or dark palette
+when the client doesn't provide a legacy-compatible overlay. This keeps
+unresolved host theme attributes out of framework preference layouts. To test
+rif's legacy overlay, install patched RIF Free and Platinum
+APKs with **Universal content filtering** and their matching test keys, then run:
+
+```sh
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package com.andrewshu.android.reddit \
+  --package com.andrewshu.android.redditdonation \
+  --suite app.patcheddit.fixture.RifSettingsThemeDeviceTest \
+  --source test/device/RifSettingsThemeDeviceTest.java
+```
+
+The RIF fixture opens Patcheddit settings, Feed, Content filtering, Media,
+Diagnostics, and both log screens in light and dark without changing the saved
+theme. On Android 16 with system Dark theme off, run
+`InfinitySettingsThemeDeviceTest` on Infinity Plus and Patreon to verify their
+forced Dark and AMOLED palettes in Patcheddit. The fixture restores the theme
+preferences after testing.
+
+On Android 7, run `BoostFullBackupDeviceTest` with `--arg phase=legacy` to check
+that patched Boost starts and shows only its native settings-only backup actions.
+The full backup/restore fixture still requires Android 8 or newer.
+
+## Inline-media layout device test
+
+On disposable Boost, Relay Free/Pro, and rif Free/Platinum installs with inline
+media included, run `InlineMediaLayoutDeviceTest` with
+`--source test/device/InlineMediaLayoutDeviceTest.java`. It checks the slider's
+percentage label and persistence, every width and alignment against painted
+previews in LTR and RTL layouts, and the rif width preference migration.
+
 ## RIF inline-media device tests
 
 Install the patched free and Platinum APKs, signed with the matching test keys.
+Open each app once and dismiss any startup dialogs before running the fixture.
 The fixture exercises native body layouts, synthetic images/albums/video, gestures,
 cache expiry, failure recovery, and player teardown. It restores changed preferences.
 
@@ -133,9 +345,16 @@ python3 -B test/run_device_tests.py \
 adb -s "$ANDROID_SERIAL" shell am force-stop com.rubenmayayo.reddit
 ```
 
-The fixture uses native Glide with synthetic responses and restores its test
-preferences, including recovery after an interrupted run. Force-stop clears the
-temporary transport before returning to normal use.
+The fixture uses native Glide with synthetic responses. It checks taps inside and
+outside portrait previews, verifies a visible preview survives window focus loss,
+and restores its test preferences, including after an interrupted run. Force-stop
+clears the temporary transport before normal use.
+Use `--arg touch-only=true` to run just the touch regression without a focused window.
+
+To check the committed-swipe redraw, open a post with a loaded inline preview
+from Boost's History and swipe back from inside the post, away from Android's
+gesture edge. Record several exits: the post should never reappear after
+History is shown. A short, cancelled swipe should leave the post visible.
 
 ## Boost navigation device tests
 

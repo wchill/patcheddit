@@ -86,7 +86,7 @@ public final class InlineVideo implements AudioManager.OnAudioFocusChangeListene
     void visible(boolean shown) {
         visible = shown;
         if (!shown) { release(); return; }
-        if (failed || !InlineMedia.videos()) return;
+        if (failed || !InlineMedia.enabled()) return;
         if (player == null && (requested || (!state.paused && InlineMedia.option("autoplay", true)))) start(false);
         if (player != null) {
             place();

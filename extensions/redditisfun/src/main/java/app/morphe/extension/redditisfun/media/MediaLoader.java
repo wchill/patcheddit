@@ -108,12 +108,11 @@ final class MediaLoader {
 
     static final class Decoded {
         final Drawable drawable;
-        final int nativeWidth;
         private final long bytes;
         private boolean closed;
 
-        Decoded(Drawable drawable, long bytes, int nativeWidth) {
-            this.drawable = drawable; this.bytes = bytes; this.nativeWidth = nativeWidth;
+        Decoded(Drawable drawable, long bytes) {
+            this.drawable = drawable; this.bytes = bytes;
         }
 
         void close() {
@@ -194,11 +193,10 @@ final class MediaLoader {
     }
 
     private static boolean matrix(HttpUrl url) {
-        return url.host().equals("matrix.redditspace.com") && url.encodedPath().matches(
-                "/_matrix/media/v[0-9]+/download/reddit\\.com/[A-Za-z0-9._~-]{1,512}");
+        return url.host().equals("matrix.redditspace.com") && RifMediaLinks.isMatrixPath(url.encodedPath());
     }
 
-    static boolean supported(String value, boolean videos) {
+    static boolean supported(String value) {
         String normalized = normalize(value);
         if (normalized == null) return false;
         HttpUrl url = publicUrl(normalized);
@@ -209,7 +207,7 @@ final class MediaLoader {
                 || host(host, "giphy.com") || host(host, "imgur.com") || host(host, "redgifs.com")
                 || host(host, "gfycat.com") || host(host, "tenor.com") || host(host, "imgflip.com")
                 || ((host.equals("reddit.com") || host.equals("www.reddit.com")) && path.startsWith("/gallery/"))
-                || (videos && redditBase(normalized) != null);
+                || redditBase(normalized) != null;
     }
 
     static boolean host(String actual, String domain) {
@@ -406,7 +404,7 @@ final class MediaLoader {
                 drawable = new BitmapDrawable(context.getResources(), bitmap);
             }
             success = true;
-            return new Decoded(drawable, reservation, width);
+            return new Decoded(drawable, reservation);
         } finally {
             if (!success) synchronized (MediaLoader.class) { decodedBytes -= reservation; }
         }

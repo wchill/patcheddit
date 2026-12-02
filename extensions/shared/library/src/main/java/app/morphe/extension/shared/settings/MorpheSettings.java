@@ -44,7 +44,7 @@ public final class MorpheSettings {
         entry.setOnClickListener(view -> open(view.getContext()));
     }
 
-    private static void open(Context context) {
+    public static void open(Context context) {
         try {
             context.startActivity(new Intent(context, MorpheSettingsActivity.class));
         } catch (ActivityNotFoundException | SecurityException failure) {
@@ -53,7 +53,7 @@ public final class MorpheSettings {
         }
     }
 
-    static int resourceId(Context context, String type, String name) {
+    public static int resourceId(Context context, String type, String name) {
         int id = context.getResources().getIdentifier(name, type, context.getPackageName());
         if (id == 0) throw new IllegalStateException("Missing Morphe settings resource: " + type + "/" + name);
         return id;

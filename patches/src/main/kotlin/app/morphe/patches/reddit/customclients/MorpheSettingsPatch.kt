@@ -59,7 +59,7 @@ internal val morpheSettingsContextPatch = patch(default = false) {
 
 internal val morpheSettingsIconNames = listOf(
     "palette", "feed", "explore", "link", "comment", "media", "restore", "key", "security",
-    "settings", "code", "bug", "info", "download", "error", "forum", "group", "description", "chevron",
+    "settings", "code", "bug", "info", "download", "error", "forum", "group", "description", "chevron", "add", "close",
 )
 
 internal val morpheSettingsResourcesPatch = patch(default = false) {
@@ -67,7 +67,7 @@ internal val morpheSettingsResourcesPatch = patch(default = false) {
         "settings",
         ResourceGroup("xml", "morphe_settings.xml", "morphe_settings_entry.xml",
             "morphe_exception_log.xml", "morphe_fatal_crash_logs.xml"),
-        ResourceGroup("layout", "morphe_settings_entry.xml", "morphe_log_text.xml"),
+        ResourceGroup("layout", "morphe_settings_entry.xml", "morphe_log_text.xml", "morphe_labeled_slider.xml"),
         ResourceGroup("drawable", "morphe_settings_icon.xml",
             *morpheSettingsIconNames.map { "patcheddit_icon_$it.xml" }.toTypedArray()),
         ResourceGroup("raw", "patcheddit_licenses.json"),
@@ -92,6 +92,75 @@ internal val morpheSettingsResourcesPatch = patch(default = false) {
 
     finalize {
         addMorpheApkSettings()
+        val packageName = document("AndroidManifest.xml").use { it.documentElement.getAttribute("package") }
+        document("res/xml/${morpheMenuResource(packageName)}.xml").use(::groupMorpheSettings)
+    }
+}
+
+internal fun contentFilteringSection(menu: Document): Element =
+    menu.documentElement.childElements()
+        .singleOrNull { it.getAttribute("android:key") == "morphe_category_content_filtering" }
+        ?: menu.createElement("PreferenceScreen").apply {
+            setAttribute("android:key", "morphe_category_content_filtering")
+            setAttribute("android:title", "@string/morphe_content_filtering_title")
+            setAttribute("android:persistent", "false")
+            menu.documentElement.appendChild(this)
+        }
+
+internal fun addFeedFilterPreferences(menu: Document, options: Document) {
+    val section = contentFilteringSection(menu)
+    for (entry in options.documentElement.childElements()) {
+        section.appendChild(menu.importNode(entry, true))
+    }
+}
+
+internal fun groupMorpheSettings(menu: Document) {
+    val sections = menu.documentElement.childElements().associateBy { it.getAttribute("android:key") }
+    sections["morphe_category_feed"]?.groupPreferences(
+        "Discovery" to setOf("fix_random_subreddit", "boost_search_default_discovery", "restore_boost_sidebar_trending_today"),
+        "Feed behavior" to setOf("auto_load_next_page_after_filtered_results", "fix_hide_crash", "show_end_of_feed"),
+        "Appearance" to setOf("readable_boost_flair_labels"),
+    )
+    sections["morphe_category_navigation"]?.groupPreferences(
+        "Search" to setOf("add_boost_search_bottom_navigation"),
+        "Bottom navigation" to setOf("standardize_boost_bottom_navigation", "standardize_boost_home_bottom_navigation",
+            "stabilize_boost_subreddit_bottom_navigation_surface", "standardize_boost_inbox_and_profile_bottom_navigation",
+            "standardize_boost_bottom_navigation_fab_clearance", "anchor_boost_snackbars_above_bottom_navigation",
+            "fix_boost_navigation_bar_overlap", "fix_boost_fab_nested_scroll"),
+    )
+    sections["morphe_category_comments_posting"]?.groupPreferences(
+        "Reading threads" to setOf("remember_collapsed_comments", "repeat_boost_thread_level_colors", "fix_boost_code_block_rendering"),
+        "Writing and posting" to setOf("post_to_profile", "preview_images_in_the_editor", "configure_editor_image_hosting",
+            "morphe_boost_image_hosting_settings", "use_reddit_for_image_uploads", "restore_gif_url_insertion",
+            "support_keyboard_gif_insertion"),
+    )
+    sections["morphe_category_media"]?.groupPreferences(
+        "Inline previews" to setOf("inline_media", "load_all_inline_media", "fix_post_thumbnails",
+            "morphe_inline_width_percent", "morphe_inline_alignment"),
+        "Playback and downloads" to setOf("fix_redgifs_api", "fix_comment_video_links", "fix_video_downloads",
+            "animate_media_in_boost_gallery_previews", "open_reddit_media_links"),
+        "Image tools" to setOf("fix_image_search", "tune_boost_image_dismissal", "use_public_imgur_api"),
+    )
+}
+
+private fun Element.groupPreferences(vararg groups: Pair<String, Set<String>>) {
+    val entries = childElements()
+    if (entries.any { it.tagName == "PreferenceCategory" }) return
+    val byKey = entries.associateBy { it.getAttribute("android:key") }
+    val titles = groups.flatMap { (title, keys) -> keys.map { it to title } }.toMap()
+    val grouped = entries.groupBy { entry ->
+        generateSequence(entry) { byKey[it.getAttribute("android:dependency")] }
+            .take(entries.size)
+            .firstNotNullOfOrNull { titles[it.getAttribute("android:key").removePrefix("morphe_patch_")] }
+            ?: "General"
+    }
+    if (grouped.size <= 1) return
+    for (title in groups.map { it.first } + "General") {
+        val children = grouped[title] ?: continue
+        val category = ownerDocument.createElement("PreferenceCategory")
+        category.setAttribute("android:title", title)
+        for (child in children) category.appendChild(child)
+        appendChild(category)
     }
 }
 
@@ -130,7 +199,8 @@ internal fun morphePreferencesPatch(
     compatible: Array<Compatibility>,
     resourceName: String,
     nativeStyle: Boolean = false,
-    nativeSettingsBackground: String? = null,
+    nativeSettingsTheme: Map<String, String> = emptyMap(),
+    extraDependency: Patch? = null,
 ) = patch(
     name = "$name Morphe settings",
     description = MORPHE_SETTINGS_DESCRIPTION,
@@ -139,16 +209,17 @@ internal fun morphePreferencesPatch(
     category(PatchCategory.INTERFACE)
     compatibleWith(*compatible)
     dependsOn(extensionPatch, morpheSettingsResourcesPatch, morpheSettingsContextPatch)
+    extraDependency?.let { dependsOn(it) }
 
     execute {
-        if (nativeSettingsBackground != null) {
+        if (nativeSettingsTheme.isNotEmpty()) {
             document("res/values/styles.xml").use { styles ->
                 val overlay = styles.documentElement.childElements()
                     .single { it.tagName == "style" && it.getAttribute("name") == MORPHE_FRAMEWORK_OVERLAY }
-                for (attribute in listOf("android:windowBackground", "colorSurface")) {
+                for ((attribute, value) in nativeSettingsTheme) {
                     overlay.appendChild(styles.createElement("item").apply {
                         setAttribute("name", attribute)
-                        textContent = nativeSettingsBackground
+                        textContent = value
                     })
                 }
             }

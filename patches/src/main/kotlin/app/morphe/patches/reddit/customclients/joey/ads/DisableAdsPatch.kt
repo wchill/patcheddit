@@ -7,6 +7,7 @@
 
 package app.morphe.patches.reddit.customclients.joey.ads
 
+import app.morphe.patches.all.misc.PatchCategory
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
@@ -16,8 +17,10 @@ import app.morphe.patcher.util.returnEarly
 @Suppress("unused")
 val disableAdsPatch = morpheBytecodePatch(
     name = "Disable ads",
+    description = "Prevents ads and their loading placeholders in Joey.",
     default = true,
     extensionPatch = ExtensionPatches.Joey,
+    category = PatchCategory.ADS,
 ) { setting ->
     dependsOn(disablePiracyDetectionPatch)
 
@@ -25,5 +28,7 @@ val disableAdsPatch = morpheBytecodePatch(
 
     execute {
         setting.patchMethod(IsAdFreeUserFingerprint) { returnEarly(true) }
+        // The ad-free flag only starts a grace period; banners check a separate gate.
+        setting.patchMethod(AreAdsDisabledFingerprint) { returnEarly(true) }
     }
 }

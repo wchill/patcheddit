@@ -210,6 +210,7 @@ abstract class MyRedditClient protected constructor(stub: Unit) : net.dean.jraw.
 abstract class Navigation protected constructor(stub: Unit) {
     companion object {
         @JvmStatic fun openUrl(p0: android.content.Context?, p1: String?): Unit = boostApiStub()
+        @JvmStatic fun openTextLink(context: android.content.Context, url: String): Unit = boostApiStub()
         @JvmStatic fun openUser(p0: android.content.Context?, p1: String?): Unit = boostApiStub()
         @JvmStatic fun openCommunity(p0: android.app.Activity?, p1: com.rubenmayayo.reddit.models.reddit.SubscriptionViewModel?): Unit = boostApiStub()
         @JvmStatic fun openSupport(p0: android.content.Context?): Unit = boostApiStub()
@@ -220,30 +221,6 @@ abstract class Navigation protected constructor(stub: Unit) {
         @JvmStatic fun openImage(p0: android.content.Context?, p1: com.rubenmayayo.reddit.models.reddit.SubmissionModel?, p2: Boolean): Unit = boostApiStub()
         @JvmStatic fun addAccount(p0: android.app.Activity?): Unit = boostApiStub()
     }
-}
-
-open class NativeComment protected constructor(stub: Unit) {
-    constructor(p0: app.morphe.extension.boost.api.NativeJsonNode?) : this(Unit) { boostApiStub<Unit>() }
-}
-
-open class NativeJsonMapper protected constructor(stub: Unit) {
-    constructor() : this(Unit) { boostApiStub<Unit>() }
-    fun readTree(p0: String?): app.morphe.extension.boost.api.NativeJsonNode? = boostApiStub()
-}
-
-abstract class NativeJsonModel protected constructor(stub: Unit) :
-    net.dean.jraw.models.JsonModel(boostApiStub<com.fasterxml.jackson.databind.JsonNode>()) {
-    fun dataNode(): app.morphe.extension.boost.api.NativeJsonNode = boostApiStub()
-}
-
-abstract class NativeJsonNode protected constructor(stub: Unit) {
-    fun fields(): Iterator<Map.Entry<String, NativeJsonNode>> = boostApiStub()
-    fun get(p0: String): app.morphe.extension.boost.api.NativeJsonNode? = boostApiStub()
-    fun asBoolean(): Boolean = boostApiStub()
-}
-
-open class NativeSubmission protected constructor(stub: Unit) {
-    constructor(p0: app.morphe.extension.boost.api.NativeJsonNode?) : this(Unit) { boostApiStub<Unit>() }
 }
 
 interface NestedScrollingChild {

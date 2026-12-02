@@ -6,6 +6,10 @@
 
 package app.morphe.extension.boost.media;
 
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -16,12 +20,14 @@ import android.text.style.URLSpan;
 import android.text.style.ImageSpan;
 import android.text.style.TypefaceSpan;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.widget.AppCompatImageView;
+import com.rubenmayayo.reddit.models.reddit.SubmissionModel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +36,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.shared.settings.InlineMediaLayout;
 import app.morphe.extension.shared.settings.PatchSettings;
 
 public final class InlineMedia {
@@ -44,6 +51,11 @@ public final class InlineMedia {
     private static boolean enabled() { return PatchSettings.isEnabled(KEY, true); }
 
     public static boolean useNativePreview(boolean nativeEnabled) { return nativeEnabled && !enabled(); }
+
+    public static void hideClosingPost(Activity activity) {
+        View decor = activity.getWindow().peekDecorView();
+        if (decor != null) decor.setAlpha(0f);
+    }
 
     /** Restore native text before Boost rebinds or clears the body. */
     public static void prepare(LinearLayout body) {
@@ -167,6 +179,29 @@ public final class InlineMedia {
                 || path.toLowerCase(Locale.ROOT).matches(".*\\.(?:jpe?g|png|gif|webp)") ? value : null;
     }
 
+    private static void showLinkMenu(Context context, String link, String image) {
+        Uri preview = Uri.parse(image);
+        String gif = null, video = null;
+        if ("media.giphy.com".equals(preview.getHost()) && !link.equals(image)) {
+            String directory = image.substring(0, image.lastIndexOf('/') + 1);
+            gif = directory + "giphy.gif";
+            video = directory + "giphy.mp4";
+        } else if (preview.getPath().toLowerCase(Locale.ROOT).endsWith(".gif")) {
+            gif = image;
+        }
+        SubmissionModel media = new SubmissionModel();
+        media.domain = Uri.parse(link).getHost();
+        media.mediaUrl = link;
+        // Boost's model type 1 enables image search; type 16 reads the explicit video URL.
+        media.mediaType = gif == null ? 1 : 16;
+        if (video != null) media.videoUrl = video;
+        showNativeLinkMenu(context, link, media, gif);
+    }
+
+    private static void showNativeLinkMenu(Context context, String link, SubmissionModel media, String gif) {
+        throw new UnsupportedOperationException("Boost inline media link menu is not bound");
+    }
+
     private static final class Original {
         final TextView view;
         final CharSequence text;
@@ -184,11 +219,13 @@ public final class InlineMedia {
         final List<View> added = new ArrayList<>();
         final List<MediaImage> images = new ArrayList<>();
         ViewTreeObserver observer;
+        InlineMediaLayout layout;
         boolean closed;
 
         Session(LinearLayout body, Object manager, boolean keepUrls) {
             this.body = body; this.manager = MediaNativeBindings.inlineManager(manager, body.getContext());
             this.keepUrls = keepUrls;
+            layout = InlineMediaLayout.read(body.getContext());
         }
 
         void add(View view, int position) {
@@ -224,11 +261,18 @@ public final class InlineMedia {
                 bind(body, manager);
                 return false;
             }
+            InlineMediaLayout updated = InlineMediaLayout.read(body.getContext());
+            if (!layout.sameAs(updated)) {
+                layout = updated;
+                for (MediaImage image : images) image.requestLayout();
+                return false;
+            }
+            boolean focused = body.hasWindowFocus();
             for (MediaImage image : images) {
                 android.graphics.Rect visible = new android.graphics.Rect();
-                boolean shown = !closed && body.hasWindowFocus() && body.isShown()
-                        && image.getLocalVisibleRect(visible);
-                if (shown && !image.active && !image.failed) image.load();
+                boolean shown = !closed && body.isShown() && image.getLocalVisibleRect(visible);
+                // The outgoing post can still draw after it loses focus.
+                if (focused && shown && !image.active && !image.failed) image.load();
                 else if (!shown && image.active) image.clear();
             }
             return true;
@@ -252,24 +296,53 @@ public final class InlineMedia {
         final TextView prefix;
         final CharSequence fallback;
         final String image, link;
+        private final RectF touchBounds = new RectF();
+        private final Matrix mediaMatrix = new Matrix();
         boolean active, failed;
         float aspect;
 
         MediaImage(Session session, TextView prefix, CharSequence fallback, String image, String link) {
             super(session.body.getContext(), null);
             this.session = session; this.prefix = prefix; this.fallback = fallback; this.image = image; this.link = link;
-            setScaleType(ScaleType.FIT_CENTER);
+            setScaleType(ScaleType.MATRIX);
             setContentDescription("Inline image");
             int gap = Math.round(6 * getResources().getDisplayMetrics().density);
             setPadding(prefix.getPaddingLeft(), gap, prefix.getPaddingRight(), gap);
-            setOnClickListener(view -> MediaNativeBindings.openInlineUrl(getContext(), link));
-            setOnLongClickListener(view -> prefix.performLongClick());
+            setOnClickListener(view -> MediaNativeBindings.openInlineUrl(prefix, link));
+            setOnLongClickListener(view -> {
+                showLinkMenu(getContext(), link, image);
+                return true;
+            });
+        }
+
+        private boolean isOverImage(MotionEvent event) {
+            Drawable drawable = getDrawable();
+            if (drawable == null) return false;
+            touchBounds.set(drawable.getBounds());
+            getImageMatrix().mapRect(touchBounds);
+            return touchBounds.contains(event.getX() - getPaddingLeft(), event.getY() - getPaddingTop());
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN && !isOverImage(event)) return false;
+            if ((action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) && !isOverImage(event)) {
+                MotionEvent cancel = MotionEvent.obtain(event);
+                try {
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    return super.onTouchEvent(cancel);
+                } finally {
+                    cancel.recycle();
+                }
+            }
+            return super.onTouchEvent(event);
         }
 
         @Override public void setImageDrawable(Drawable drawable) {
             super.setImageDrawable(drawable);
             if (drawable != null && drawable.getIntrinsicWidth() > 0 && drawable.getIntrinsicHeight() > 0) {
                 aspect = (float) drawable.getIntrinsicWidth() / drawable.getIntrinsicHeight();
+                if (session != null) positionImage();
                 requestLayout();
             }
         }
@@ -277,9 +350,34 @@ public final class InlineMedia {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec);
             int available = Math.max(1, width - getPaddingLeft() - getPaddingRight());
-            int height = aspect > 0 ? Math.min(getResources().getDisplayMetrics().heightPixels / 2,
-                    Math.round(available / aspect)) : Math.round(64 * getResources().getDisplayMetrics().density);
+            int height = aspect > 0 ? Math.max(1, Math.min(getResources().getDisplayMetrics().heightPixels / 2,
+                    (int) Math.ceil(session.layout.maxWidth(available) / aspect)))
+                    : Math.round(64 * getResources().getDisplayMetrics().density);
             setMeasuredDimension(width, resolveSize(height + getPaddingTop() + getPaddingBottom(), heightSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            positionImage();
+        }
+
+        private int availableWidth() {
+            return Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight());
+        }
+
+        private void positionImage() {
+            Drawable drawable = getDrawable();
+            int height = getHeight() - getPaddingTop() - getPaddingBottom();
+            if (drawable == null || drawable.getIntrinsicWidth() <= 0 || drawable.getIntrinsicHeight() <= 0
+                    || height <= 0 || getWidth() <= 0) return;
+            int available = availableWidth();
+            float scale = Math.min((float) session.layout.maxWidth(available) / drawable.getIntrinsicWidth(),
+                    (float) height / drawable.getIntrinsicHeight());
+            int mediaWidth = Math.round(drawable.getIntrinsicWidth() * scale);
+            mediaMatrix.setScale(scale, scale);
+            mediaMatrix.postTranslate(session.layout.left(available, mediaWidth),
+                    (height - drawable.getIntrinsicHeight() * scale) / 2f);
+            setImageMatrix(mediaMatrix);
         }
 
         void load() {
@@ -287,7 +385,7 @@ public final class InlineMedia {
             try {
                 // Native Glide handles caching, decoding, animation, and request cancellation.
                 MediaNativeBindings.loadInlineImage(session.manager, getContext(), image, this,
-                        Math.min(1024, Math.max(1, getWidth())), 1024, this::fail);
+                        Math.min(1024, session.layout.maxWidth(availableWidth())), 1024, this::fail);
             } catch (IllegalArgumentException | IllegalStateException exception) { fail(); }
         }
 

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceCategory xmlns:android="http://schemas.android.com/apk/res/android">
+    <app.morphe.extension.shared.settings.InlineMediaWidthPreference
+        android:key="morphe_inline_width_percent"
+        android:title="Maximum inline media width"
+        android:layout="@layout/morphe_labeled_slider" />
+    <ListPreference
+        android:key="morphe_inline_alignment"
+        android:title="Inline media alignment"
+        android:summary="%s"
+        android:defaultValue="left" />
     <CheckBoxPreference
         android:key="morphe_boost_inline_keep_urls"
         android:title="Keep inline media URLs"

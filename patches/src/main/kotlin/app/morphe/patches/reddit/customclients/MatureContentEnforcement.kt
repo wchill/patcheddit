@@ -35,6 +35,7 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
 
 private const val LOCK = "Lapp/morphe/extension/shared/settings/MatureContentLock;"
 private const val FILTER = "Lapp/morphe/extension/shared/fixes/feed/MatureContentFilter;"
+private const val FEED_METADATA = "Lapp/morphe/extension/shared/fixes/feed/RedditFeedMetadata;"
 private const val PREFERENCE = "Landroidx/preference/Preference;"
 private const val TWO_STATE = "Landroidx/preference/TwoStatePreference;"
 private const val BACON_REST = "Lcom/onelouder/baconreader/connectivity/RestClient;"
@@ -44,7 +45,6 @@ private const val BACON_SETTING_ID = "Lcom/onelouder/baconreader/adapters/Settin
 private const val SHARED_PREFERENCES = "Landroid/content/SharedPreferences;"
 
 internal fun installMatureContentEnforcement(packageName: String) {
-    if (packageName == AppCompatibility.SyncForLemmy.packageName) return
     hookNativePreferences()
     when {
         packageName == AppCompatibility.Boost.single().packageName -> {
@@ -227,15 +227,20 @@ private fun hookBaconReader() {
         invoke-static {v0, v1}, $LOCK->styleBaconRow(Landroid/view/View;Ljava/lang/Enum;)V
         :morphe_native_row
     """.trimIndent())
+    val apacheRequest = "Lorg/apache/http/client/methods/HttpUriRequest;"
     Fingerprint(
         definingClass = BACON_REST, name = "executeRequest", returnType = "V",
-        parameters = listOf("Landroid/content/Context;", "Lorg/apache/http/client/methods/HttpUriRequest;"),
+        parameters = listOf("Landroid/content/Context;", apacheRequest),
     ).wrapMorpheHook(after = """
         iget-object v0, p0, $BACON_REST->response:Ljava/lang/String;
         iget-object v1, p0, $BACON_REST->url:Ljava/lang/String;
         iget v2, p0, $BACON_REST->responseCode:I
         iget-object p1, p0, $BACON_REST->contentType:Ljava/lang/String;
         invoke-static {v0, v1, v2, p1}, $FILTER->filterLegacyResponse(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Ljava/lang/String;
+        move-result-object v0
+        invoke-interface {p2}, $apacheRequest->getMethod()Ljava/lang/String;
+        move-result-object p2
+        invoke-static {v0, v1, v2, p1, p2}, $FEED_METADATA->annotateLegacyResponse(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Ljava/lang/String;
         move-result-object v0
         iput-object v0, p0, $BACON_REST->response:Ljava/lang/String;
     """.trimIndent())

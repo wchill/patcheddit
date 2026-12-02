@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory
+        android:key="morphe_feed_filter_blocked"
+        android:title="Accounts">
+        <PreferenceScreen
+            android:key="morphe_feed_filter_muted_authors"
+            android:title="Muted authors (global)"
+            android:summary="Filter posts and comments by named authors without blocking them on Reddit."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Add a Reddit username. The u/ prefix is optional." />
+            <PreferenceCategory android:title="List of muted authors" />
+        </PreferenceScreen>
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_blocked_all"
+            android:title="Hide all content from blocked users"
+            android:summary="Hide all content from blocked users, regardless of distinguished status. This overrides the option below."
+            android:disableDependentsState="true"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_blocked_distinguished"
+            android:title="Hide distinguished content from blocked users"
+            android:summary="Hide posts and comments Reddit marks as both blocked and distinguished."
+            android:dependency="morphe_feed_filter_blocked_all"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:key="morphe_feed_filter_posts"
+        android:title="Posts">
+        <MultiSelectListPreference
+            android:key="morphe_feed_filter_post_types"
+            android:title="Post types to hide"
+            android:summary="Choose which post types to hide in all subreddits." />
+        <PreferenceScreen
+            android:key="morphe_feed_filter_post_title"
+            android:title="Post title rules (global)"
+            android:summary="Hide posts with matching titles in any subreddit."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Add a keyword, or start a regular expression with regex:." />
+            <PreferenceCategory android:title="Post title rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_subreddit_post_title"
+            android:title="Post title rules (per subreddit)"
+            android:summary="Hide posts with matching titles only in the specified subreddits."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Add a keyword, or start a regular expression with regex:." />
+            <PreferenceCategory android:title="Subreddit post title rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_post_domain"
+            android:title="Post domain rules (global)"
+            android:summary="Hide posts linking to matching domains in any subreddit."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Enter a domain without a URL scheme or path. Use *.example.com for subdomains without matching example.com itself." />
+            <PreferenceCategory android:title="Post domain rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_subreddit_post_domain"
+            android:title="Post domain rules (per subreddit)"
+            android:summary="Hide posts linking to matching domains only in the specified subreddits."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Enter a domain without a URL scheme or path. Use *.example.com for subdomains without matching example.com itself." />
+            <PreferenceCategory android:title="Subreddit post domain rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_post_community"
+            android:title="Post community rules"
+            android:summary="Hide posts from matching communities."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Enter a community name or wildcard. For example, r/news matches only news, while r/news* matches news and news_today." />
+            <PreferenceCategory android:title="List of filtered communities" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_post_flair"
+            android:title="Post flair rules (per subreddit)"
+            android:summary="Hide posts with matching post flair."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Use Help* to match flair starting with Help, exact:Help* to match a literal asterisk, or regex: for a regular expression." />
+            <PreferenceCategory android:title="Post flair rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_post_user_flair"
+            android:title="Post author flair rules (per subreddit)"
+            android:summary="Hide posts with matching user flair."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Use Help* to match flair starting with Help, exact:Help* to match a literal asterisk, or regex: for a regular expression." />
+            <PreferenceCategory android:title="Post author flair rules" />
+        </PreferenceScreen>
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_enable_post_score"
+            android:title="Filter posts by karma"
+            android:summary="Apply the minimum and maximum post scores below."
+            android:defaultValue="false" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_min_post_score"
+            android:dependency="morphe_feed_filter_enable_post_score"
+            android:title="Minimum post score"
+            android:dialogMessage="Hide posts with a lower score. Leave blank for no minimum."
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_max_post_score"
+            android:dependency="morphe_feed_filter_enable_post_score"
+            android:title="Maximum post score"
+            android:dialogMessage="Hide posts with a higher score. Leave blank for no maximum."
+            android:defaultValue="" />
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_enable_post_comment_count"
+            android:title="Filter posts by number of comments"
+            android:summary="Apply the minimum and maximum comment counts below."
+            android:defaultValue="false" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_min_post_comment_count"
+            android:dependency="morphe_feed_filter_enable_post_comment_count"
+            android:title="Minimum number of comments on a post"
+            android:dialogMessage="Hide posts with fewer comments. Leave blank for no minimum."
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_max_post_comment_count"
+            android:dependency="morphe_feed_filter_enable_post_comment_count"
+            android:title="Maximum number of comments on a post"
+            android:dialogMessage="Hide posts with more comments. Leave blank for no maximum."
+            android:defaultValue="" />
+    </PreferenceCategory>
+    <PreferenceCategory
+        android:key="morphe_feed_filter_comments"
+        android:title="Comments (including their replies)">
+        <ListPreference
+            android:key="morphe_feed_filter_comment_mode"
+            android:title="Comment filtering mode"
+            android:summary="%s"
+            android:defaultValue="collapse" />
+        <PreferenceScreen
+            android:key="morphe_feed_filter_comment_body"
+            android:title="Comment body rules (global)"
+            android:summary="Filter comments with matching text in any subreddit."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Add a keyword, or start a regular expression with regex:." />
+            <PreferenceCategory android:title="Comment body rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_subreddit_comment_body"
+            android:title="Comment body rules (per subreddit)"
+            android:summary="Filter comments with matching text only in the specified subreddits."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Add a keyword, or start a regular expression with regex:." />
+            <PreferenceCategory android:title="Subreddit comment body rules" />
+        </PreferenceScreen>
+        <PreferenceScreen
+            android:key="morphe_feed_filter_comment_user_flair"
+            android:title="Comment author flair rules (per subreddit)"
+            android:summary="Filter comments with matching user flair."
+            android:persistent="false">
+            <Preference android:selectable="false"
+                android:summary="Use Help* to match flair starting with Help, exact:Help* to match a literal asterisk, or regex: for a regular expression." />
+            <PreferenceCategory android:title="Comment author flair rules" />
+        </PreferenceScreen>
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_enable_comment_score"
+            android:title="Filter comments by karma"
+            android:summary="Apply the minimum and maximum comment scores below."
+            android:defaultValue="false" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_min_comment_score"
+            android:dependency="morphe_feed_filter_enable_comment_score"
+            android:title="Minimum comment score"
+            android:dialogMessage="Filter comments with a lower score. Leave blank for no minimum."
+            android:defaultValue="" />
+        <EditTextPreference
+            android:key="morphe_feed_filter_max_comment_score"
+            android:dependency="morphe_feed_filter_enable_comment_score"
+            android:title="Maximum comment score"
+            android:dialogMessage="Filter comments with a higher score. Leave blank for no maximum."
+            android:defaultValue="" />
+        <CheckBoxPreference
+            android:key="morphe_feed_filter_controversial_comment"
+            android:title="Hide controversial comments"
+            android:summary="Use the controversial flag from Reddit, regardless of the comment score."
+            android:defaultValue="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

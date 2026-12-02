@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceCategory xmlns:android="http://schemas.android.com/apk/res/android">
-    <SeekBarPreference
+    <app.morphe.extension.boost.media.ImageDismissSensitivityPreference
         android:key="morphe_boost_image_dismiss_sensitivity"
         android:title="Swipe image away faster"
-        android:summary="Default 100 enables quick flicks and a moderate 10% drag threshold. 50 keeps Boost&#39;s 15% threshold with quick flicks; 12 restores original Boost behavior."
-        android:defaultValue="100"
-        android:min="12"
-        android:max="100"
-        android:showSeekBarValue="true" />
+        android:summary="Sensitivity score, not a percentage. At 12, Boost behaves as before. From 13 to 50, quick flicks work and the drag threshold stays at 15%. Above 50, the threshold decreases to 10% at 100 (default)."
+        android:layout="@layout/morphe_labeled_slider" />
 </PreferenceCategory>

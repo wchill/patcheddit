@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import app.morphe.extension.boost.utils.Emojis;
+import app.morphe.extension.shared.fixes.feed.FeedFilterMetadata;
+import app.morphe.extension.shared.requests.ThingMetadataCarrier;
 
 /**
  * Applies a reloaded archive model to the bound model. Only deserialized fields that changed
@@ -21,9 +22,6 @@ import app.morphe.extension.boost.utils.Emojis;
  * comment-tree state owned by the UI are kept.
  */
 final class ArchiveRetryMerge {
-    private static final String[] RECOVERY_STATE = {
-            Emojis.EXTRA_EMOJI_CONTEXT_KEY, ArchiveRecoveryState.RETRY_KEY,
-    };
     private static final Map<String, Field[]> resolved = new HashMap<>();
 
     private ArchiveRetryMerge() {}
@@ -44,11 +42,19 @@ final class ArchiveRetryMerge {
             Object value = field.get(after);
             if (!Objects.equals(field.get(before), value)) field.set(target, value);
         }
-        // Recovery state is not user state. The fresh model is authoritative.
-        for (String name : RECOVERY_STATE) {
-            Field field = find(target.getClass(), null, name);
-            field.set(target, field.get(after));
-        }
+        Field retry = find(target.getClass(), null, ArchiveRecoveryState.RETRY_KEY);
+        retry.set(target, retry.get(after));
+        Map<String, Object> metadata = ((ThingMetadataCarrier) target).getPatchedditMetadata();
+        String badge = ArchiveRecoveryState.badge((ThingMetadataCarrier) after);
+        if (badge == null) metadata.remove(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY);
+        else metadata.put(ArchiveRecoveryState.EXTRA_EMOJI_CONTEXT_KEY, badge);
+    }
+
+    static void refreshFeedMetadata(ThingMetadataCarrier target, ThingMetadataCarrier fresh) {
+        Map<String, Object> metadata = target.getPatchedditMetadata();
+        Object snapshot = fresh.getPatchedditMetadata().get(FeedFilterMetadata.KEY);
+        if (snapshot == null) metadata.remove(FeedFilterMetadata.KEY);
+        else metadata.put(FeedFilterMetadata.KEY, snapshot);
     }
 
     private static Field[] resolve(Class<?> type, String fields) throws NoSuchFieldException {

@@ -13,6 +13,7 @@ import android.widget.ImageView
 import androidx.fragment.app.Fragment
 import com.rubenmayayo.reddit.models.generic.ImageModel
 import com.rubenmayayo.reddit.ui.customviews.FormattingBar
+import com.rubenmayayo.reddit.ui.customviews.LinkTextView
 import com.rubenmayayo.reddit.ui.customviews.menu.MenuOption
 import com.rubenmayayo.reddit.ui.fragments.imagemodel.ImageModelFragment
 import com.bumptech.glide.RequestManager
@@ -72,7 +73,11 @@ object MediaNativeBindings {
         imageManager(manager, context).clear(image)
 
     @JvmStatic
-    fun openInlineUrl(context: Context, url: String) = MorpheBoostNativeStatics.Navigation_openUrl(context, url)
+    fun openInlineUrl(source: TextView, url: String) {
+        val listener = (source as? LinkTextView)?.linkClickedListener
+        if (listener != null) listener.onLinkClicked(url)
+        else MorpheBoostNativeStatics.Navigation_openTextLink(source.context, url)
+    }
 
     @JvmStatic
     fun imageMenuOptionId(option: Any): Int = (option as MenuOption).id
