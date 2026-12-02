@@ -1,3 +1,12 @@
+# [2.6.0-dev.9](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.8...v2.6.0-dev.9) (2026-12-02)
+
+
+### Bug Fixes
+
+* **boost:** Use Boost's link handling and context menus for inline media ([32118e3](https://github.com/wchill/patcheddit/commit/32118e3a4cbb8ba49ecd88e197617999dbf068bc))
+* Make max width and justification of inline media adjustable in Boost/Relay/rif ([72c290b](https://github.com/wchill/patcheddit/commit/72c290bb8f25342ab82f592b0b2df98e892cb3eb))
+* **relay:** Fix link handling + settings menu aesthetics ([65a5b2a](https://github.com/wchill/patcheddit/commit/65a5b2a58c5059a763dfa313fbb681d2bcbded2f))
+
 # [2.6.0-dev.8](https://github.com/wchill/patcheddit/compare/v2.6.0-dev.7...v2.6.0-dev.8) (2026-12-01)
 
 
