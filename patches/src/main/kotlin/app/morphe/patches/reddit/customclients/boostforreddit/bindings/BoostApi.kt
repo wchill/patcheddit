@@ -178,6 +178,7 @@ internal object BoostApi {
         val context get() = field("context:Landroid/content/Context;")
         val dialog get() = field("dialog:Lcom/afollestad/materialdialogs/MaterialDialog;")
         val linkBuildContextMenu get() = method("linkBuildContextMenu(Ljava/lang/String;)V")
+        val submission get() = field("submission:Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;")
         val url get() = field("url:Ljava/lang/String;")
     }
     object LinkMenuListener : BoostTypeBinding("Lapp/morphe/extension/boost/api/LinkMenu\$Listener;") {

@@ -7,6 +7,7 @@
 package app.morphe.extension.boost.media;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -26,6 +27,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.widget.AppCompatImageView;
+import com.rubenmayayo.reddit.models.reddit.SubmissionModel;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -177,6 +179,29 @@ public final class InlineMedia {
                 || path.toLowerCase(Locale.ROOT).matches(".*\\.(?:jpe?g|png|gif|webp)") ? value : null;
     }
 
+    private static void showLinkMenu(Context context, String link, String image) {
+        Uri preview = Uri.parse(image);
+        String gif = null, video = null;
+        if ("media.giphy.com".equals(preview.getHost()) && !link.equals(image)) {
+            String directory = image.substring(0, image.lastIndexOf('/') + 1);
+            gif = directory + "giphy.gif";
+            video = directory + "giphy.mp4";
+        } else if (preview.getPath().toLowerCase(Locale.ROOT).endsWith(".gif")) {
+            gif = image;
+        }
+        SubmissionModel media = new SubmissionModel();
+        media.domain = Uri.parse(link).getHost();
+        media.mediaUrl = link;
+        // Boost's model type 1 enables image search; type 16 reads the explicit video URL.
+        media.mediaType = gif == null ? 1 : 16;
+        if (video != null) media.videoUrl = video;
+        showNativeLinkMenu(context, link, media, gif);
+    }
+
+    private static void showNativeLinkMenu(Context context, String link, SubmissionModel media, String gif) {
+        throw new UnsupportedOperationException("Boost inline media link menu is not bound");
+    }
+
     private static final class Original {
         final TextView view;
         final CharSequence text;
@@ -283,8 +308,11 @@ public final class InlineMedia {
             setContentDescription("Inline image");
             int gap = Math.round(6 * getResources().getDisplayMetrics().density);
             setPadding(prefix.getPaddingLeft(), gap, prefix.getPaddingRight(), gap);
-            setOnClickListener(view -> MediaNativeBindings.openInlineUrl(getContext(), link));
-            setOnLongClickListener(view -> prefix.performLongClick());
+            setOnClickListener(view -> MediaNativeBindings.openInlineUrl(prefix, link));
+            setOnLongClickListener(view -> {
+                showLinkMenu(getContext(), link, image);
+                return true;
+            });
         }
 
         private boolean isOverImage(MotionEvent event) {

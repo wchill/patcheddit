@@ -8,6 +8,7 @@ package app.patcheddit.fixture;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -23,6 +24,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.ImageView;
@@ -53,6 +55,7 @@ public final class BoostInlineMediaDeviceTest {
     private static final String INLINE = "app.morphe.extension.boost.media.InlineMedia";
     private static final String KEY = "morphe_patch_load_all_inline_media";
     private static final String KEEP = "morphe_boost_inline_keep_urls";
+    private static final String IGNORE_TAPS = "morphe_inline_ignore_taps";
     private static final String BASE = "http://patcheddit.fixture/";
     private static ClassLoader loader;
     private static Activity activity;
@@ -65,7 +68,7 @@ public final class BoostInlineMediaDeviceTest {
         SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         String[] keys = {KEY, KEEP, "pref_comments_inline_media", "pref_saved_version",
                 "pref_dev_reddit_client_id", "pref_dev_reddit_redirect_url", "pref_dev_reddit_user_agent",
-                "morphe_inline_alignment", "morphe_inline_width_percent"};
+                "morphe_inline_alignment", "morphe_inline_width_percent", IGNORE_TAPS};
         String[] defaults = {"fixture", "http://localhost", "android:fixture:1"};
         SharedPreferences backup = context.getSharedPreferences("patcheddit_inline_fixture_backup", Context.MODE_PRIVATE);
         if (backup.contains("pending")) {
@@ -85,6 +88,7 @@ public final class BoostInlineMediaDeviceTest {
         SharedPreferences.Editor setup = preferences.edit().putBoolean(KEY, true).remove(KEEP).putBoolean(keys[2], true)
                 .putInt(keys[3], context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode);
         setup.putString("morphe_inline_alignment", "center").putString("morphe_inline_width_percent", "80");
+        setup.putBoolean(IGNORE_TAPS, true); // An upgrade must ignore the removed preference.
         for (int i = 4; i < 4 + defaults.length; i++) {
             if (preferences.getString(keys[i], "").isEmpty()) setup.putString(keys[i], defaults[i - 4]);
         }
@@ -222,17 +226,8 @@ public final class BoostInlineMediaDeviceTest {
     private static void previewTaps() throws Exception {
         LinearLayout body = newBody();
         body.setClickable(true);
-        render(body, "<p><a href=\"" + BASE + "portrait.png\">Portrait</a></p>");
-        ImageView preview = previews(body).get(0);
-        // Use a real drawable and dispatch hierarchy without requiring a focused window for Glide.
-        Bitmap portrait = Bitmap.createBitmap(40, 240, Bitmap.Config.ARGB_8888);
-        preview.setImageDrawable(new BitmapDrawable(activity.getResources(), portrait));
-        int width = View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY);
-        body.measure(width, View.MeasureSpec.UNSPECIFIED);
-        body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
-        RectF bounds = new RectF(preview.getDrawable().getBounds());
-        preview.getImageMatrix().mapRect(bounds);
-        bounds.offset(preview.getLeft() + preview.getPaddingLeft(), preview.getTop() + preview.getPaddingTop());
+        ImageView preview = preview(body, "https://i.imgur.com/fixture.jpg");
+        RectF bounds = previewBounds(preview);
         check(bounds.left > 5 && bounds.right < body.getWidth() - 5, "Fixture needs space beside the preview");
         check(bounds.bottom < preview.getBottom() - 2, "Fixture needs padding below the image");
         for (float[] point : new float[][]{{bounds.left - 4, bounds.centerY()},
@@ -247,6 +242,100 @@ public final class BoostInlineMediaDeviceTest {
         check(preview.isPressed() && !body.isPressed(), "A tap inside the image did not reach its preview");
         touch(body, down, MotionEvent.ACTION_UP, bounds.right + 4, bounds.centerY());
         check(!preview.isPressed(), "Releasing outside the image left the preview pressed");
+
+        check(preview.performLongClick(), "Holding a still image was not handled");
+        Map<String, String> still = nativeMenuActions();
+        check(still.containsKey("Search image"), "The native still-image menu did not offer reverse image search: " + still);
+
+        String giphy = "https://giphy.com/gifs/PatchedditFixture";
+        LinearLayout gifBody = newBody();
+        Class<?> listener = loader.loadClass("com.rubenmayayo.reddit.ui.customviews.LinkTextView$a");
+        Object nativeListener = loader.loadClass("com.rubenmayayo.reddit.ui.customviews.c")
+                .getConstructor(Context.class).newInstance(activity);
+        gifBody.getClass().getMethod("setLinkClickedListener", listener).invoke(gifBody, nativeListener);
+        ImageView gif = preview(gifBody, giphy);
+        List<Intent> opened = new ArrayList<>();
+        var instrumentation = PatchedditInstrumentation.instance;
+        var capture = new Instrumentation.ActivityMonitor() {
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                opened.add(new Intent(intent));
+                return new Instrumentation.ActivityResult(Activity.RESULT_OK, null);
+            }
+        };
+        instrumentation.addMonitor(capture);
+        try {
+            gif.performClick();
+            check(opened.size() == 1 && opened.get(0).getComponent() != null
+                            && opened.get(0).getComponent().getPackageName().equals(activity.getPackageName())
+                            && opened.get(0).getComponent().getClassName().matches(".*(MediaVideo|Exo|Gif)Activity"),
+                    "The Giphy preview did not use Boost's media player: " + opened);
+        } finally {
+            instrumentation.removeMonitor(capture);
+        }
+        check(gif.performLongClick(), "Holding animated media was not handled");
+        Map<String, String> animated = nativeMenuActions();
+        String giphyMedia = "https://media.giphy.com/media/PatchedditFixture/giphy.";
+        check((giphyMedia + "mp4").equals(animated.get("Save video"))
+                        && (giphyMedia + "gif").equals(animated.get("Save GIF")),
+                "Boost's native animated-media menu used the wrong save URLs: " + animated);
+        String directGifUrl = "https://i.imgur.com/fixture.gif";
+        ImageView directGif = preview(newBody(), directGifUrl);
+        check(directGif.performLongClick(), "Holding a direct GIF was not handled");
+        Map<String, String> direct = nativeMenuActions();
+        check(directGifUrl.equals(direct.get("Save GIF")) && !direct.containsKey("Save video"),
+                "Boost's native GIF menu used the wrong format or URL: " + direct);
+    }
+
+    private static ImageView preview(LinearLayout body, String url) throws Exception {
+        render(body, "<p><a href=\"" + url + "\">Media</a></p>");
+        ImageView preview = previews(body).get(0);
+        Bitmap portrait = Bitmap.createBitmap(40, 240, Bitmap.Config.ARGB_8888);
+        preview.setImageDrawable(new BitmapDrawable(activity.getResources(), portrait));
+        body.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
+        return preview;
+    }
+
+    private static RectF previewBounds(ImageView preview) {
+        RectF bounds = new RectF(preview.getDrawable().getBounds());
+        preview.getImageMatrix().mapRect(bounds);
+        bounds.offset(preview.getLeft() + preview.getPaddingLeft(), preview.getTop() + preview.getPaddingTop());
+        return bounds;
+    }
+
+    private static Map<String, String> nativeMenuActions() throws Exception {
+        Class<?> manager = Class.forName("android.view.WindowManagerGlobal");
+        Object global = manager.getMethod("getInstance").invoke(null);
+        List<?> roots = (List<?>) get(global, "mViews");
+        for (int i = roots.size() - 1; i >= 0; i--) {
+            View menu = findMenu((View) roots.get(i));
+            if (menu == null) continue;
+            Object linkMenu = get(get(menu, "c"), "a");
+            Dialog dialog = (Dialog) get(linkMenu, "b");
+            try {
+                Map<String, String> actions = new HashMap<>();
+                for (Object option : (List<?>) get(menu, "b")) {
+                    int resource = (Integer) get(option, "x");
+                    if (resource != 0) actions.put(activity.getString(resource), (String) get(option, "z"));
+                }
+                return actions;
+            } finally {
+                dialog.dismiss();
+            }
+        }
+        throw new AssertionError("Boost's native link menu did not open");
+    }
+
+    private static View findMenu(View view) {
+        if (view.getClass().getName().equals("com.rubenmayayo.reddit.ui.customviews.menu.MenuView")) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findMenu(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void touch(View view, long down, int action, float x, float y) {
