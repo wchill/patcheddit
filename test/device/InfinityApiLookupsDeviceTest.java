@@ -10,6 +10,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 public final class InfinityApiLookupsDeviceTest {
     private static final String BASE = "https://oauth.reddit.com";
@@ -35,7 +37,9 @@ public final class InfinityApiLookupsDeviceTest {
 
     public static void run(Context context, Bundle args) throws Exception {
         check(context.getPackageName().startsWith("app.patcheddit.rollout."), "Requires a disposable Infinity APK");
-        new Fixture(context.getClassLoader(), args.getString("stock", "plus")).verify();
+        Fixture fixture = new Fixture(context.getClassLoader(), args.getString("stock", "plus"));
+        fixture.verify();
+        if ("true".equals(args.getString("archive"))) fixture.verifyArchive();
     }
 
     // Stock names are fixture data; the production patch resolves the corresponding shapes.
@@ -49,31 +53,34 @@ public final class InfinityApiLookupsDeviceTest {
         final List<String> routes = new ArrayList<>();
         final Object client;
         boolean blockChildren = true, challenge;
+        ArchivedCommentThread archive;
+        Set<String> unavailable = Set.of();
 
         Fixture(ClassLoader loader, String stock) throws Exception {
             this.loader = loader;
             legacy = stock.equals("legacy-plus");
             boolean patreon = stock.equals("patreon");
-            clientType = type(legacy ? "cc.z" : patreon ? "df4" : "lj4");
-            callType = type(legacy ? "hc.e" : patreon ? "pf5" : "zj5");
-            builderType = type(legacy ? "cc.B$a" : patreon ? "bf5" : "lj5");
+            boolean plus835 = stock.equals("plus-835");
+            clientType = type(legacy ? "cc.z" : patreon ? "df4" : plus835 ? "ij4" : "lj4");
+            callType = type(legacy ? "hc.e" : patreon ? "pf5" : plus835 ? "wj5" : "zj5");
+            builderType = type(legacy ? "cc.B$a" : patreon ? "bf5" : plus835 ? "ij5" : "lj5");
             formType = type(legacy ? "cc.s" : patreon ? "lf2" : "ki2");
             requestType = type(legacy ? "cc.B" : patreon ? "n7" : "p7");
-            responseType = type(legacy ? "cc.D" : patreon ? "vn5" : "ds5");
+            responseType = type(legacy ? "cc.D" : patreon ? "vn5" : plus835 ? "as5" : "ds5");
             bufferType = type(legacy ? "pc.d" : patreon ? "da0" : "ac0");
-            bodyType = type(legacy ? "cc.E$a$a" : patreon ? "uf5" : "ek5");
+            bodyType = type(legacy ? "cc.E$a$a" : patreon ? "uf5" : plus835 ? "bk5" : "ek5");
             execute = legacy ? "c" : patreon ? "d" : "e";
             responseBody = legacy ? "u" : patreon ? "w" : "x";
             responseCode = legacy ? "r" : patreon ? "t" : "u";
             bodyString = legacy ? "G" : "l";
-            requestMethod = legacy ? "b" : patreon ? "v" : "w";
+            requestMethod = legacy ? "b" : patreon ? "v" : plus835 ? "x" : "w";
             requestHeaders = legacy ? "c" : patreon ? "s" : "t";
             requestUrl = legacy ? "a" : "r";
             setHeader = legacy ? "e" : patreon ? "l" : "m";
             parseMediaType = type(legacy ? "cc.x$a" : patreon ? "bb0" : "oq2")
                     .getMethod(legacy ? "a" : patreon ? "s" : "L", String.class);
             mediaTypeCompanion = legacy ? type("cc.x").getField("e").get(null) : null;
-            Class<?> interceptor = type(legacy ? "cc.w" : patreon ? "r53" : "c93");
+            Class<?> interceptor = type(legacy ? "cc.w" : patreon ? "r53" : plus835 ? "b93" : "c93");
             Object transport = Proxy.newProxyInstance(loader, new Class<?>[]{interceptor}, (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) return "Infinity API fixture";
                 Object request = legacy ? args[0].getClass().getMethod("d").invoke(args[0])
@@ -84,6 +91,66 @@ public final class InfinityApiLookupsDeviceTest {
             var interceptors = clientType.getDeclaredField(legacy ? "q" : patreon ? "s" : "t");
             interceptors.setAccessible(true);
             interceptors.set(client, List.of(transport));
+        }
+
+        void verifyArchive() throws Exception {
+            archive = new ArchivedCommentThread();
+            challenge = false;
+            blockChildren = true;
+            routes.clear();
+            String more = "/api/morechildren.json?link_id=t3_" + ArchivedCommentThread.POST + "&children=";
+            String parent = ArchivedCommentThread.DEEP_PARENT;
+            String child = ArchivedCommentThread.DEEP_CHILD;
+            JSONArray deep = things(request(more + child + "," + parent, null));
+            check(deep.length() == 2 && deep.getJSONObject(0).getJSONObject("data").getString("id").equals(parent),
+                    "Child requested first was emitted ahead of its parent");
+            JSONObject reply = deep.getJSONObject(1).getJSONObject("data");
+            check(reply.getString("id").equals(child) && reply.getString("parent_id").equals("t1_" + parent)
+                    && reply.getInt("depth") == 29, "Deep reply lost its parent or depth");
+
+            routes.clear();
+            String branch = ArchivedCommentThread.LATER;
+            JSONArray ids = archive.childIds(branch);
+            check(ids.length() > 20, "Archive no longer has a large enough expansion batch");
+            List<String> children = new ArrayList<>();
+            for (int i = 0; i < ids.length(); i++) children.add(ids.getString(i));
+            JSONArray large = things(request(more + String.join(",", children), null));
+            check(large.length() == children.size(), "Large expansion stopped early");
+            check(routes.size() == children.size() + 2, "Fixture did not force one focused fetch per child");
+            for (int i = 0; i < children.size(); i++) {
+                JSONObject entry = large.getJSONObject(i);
+                JSONObject data = entry.getJSONObject("data");
+                check(entry.getString("kind").equals("t1") && data.getString("id").equals(children.get(i))
+                        && data.getString("parent_id").equals("t1_" + branch),
+                        "Large expansion emitted a misplaced comment or continuation");
+            }
+
+            check(request("/comments/" + ArchivedCommentThread.POST + ".json", null).code == 200,
+                    "Could not prime continuations from the archived thread");
+            String earlier = archive.childIds(ArchivedCommentThread.EARLIER).getString(0);
+            String later = children.get(0);
+            unavailable = Set.of(earlier, later);
+            JSONArray partial = things(request(more + children.get(1) + "," + earlier + "," + later, null));
+            check(partial.length() == 3, "Expected one comment and two continuations");
+            assertContinuation(partial.getJSONObject(1), ArchivedCommentThread.EARLIER, earlier);
+            assertContinuation(partial.getJSONObject(2), ArchivedCommentThread.LATER, later);
+            unavailable = Set.of();
+            JSONArray retried = things(request(more + earlier, null));
+            check(retried.length() == 1 && retried.getJSONObject(0).getJSONObject("data")
+                    .getString("parent_id").equals("t1_" + ArchivedCommentThread.EARLIER),
+                    "Retried continuation lost its parent");
+        }
+
+        private void assertContinuation(JSONObject entry, String parent, String child) throws Exception {
+            JSONObject data = entry.getJSONObject("data");
+            JSONArray ids = data.getJSONArray("children");
+            check(entry.getString("kind").equals("more") && data.getString("parent_id").equals("t1_" + parent)
+                    && ids.length() == 1 && ids.getString(0).equals(child), "Continuation assigned to the wrong branch");
+        }
+
+        private JSONArray things(Reply response) throws Exception {
+            check(response.code == 200, "Archived expansion failed: " + response.code);
+            return new JSONObject(response.text).getJSONObject("json").getJSONObject("data").getJSONArray("things");
         }
 
         void verify() throws Exception {
@@ -226,6 +293,15 @@ public final class InfinityApiLookupsDeviceTest {
             boolean blocked = path.startsWith("/by_id/") || path.equals("/api/info.json") || (more && blockChildren);
             String text = blocked ? "network security block" : more ? "{\"json\":{\"native\":true}}"
                     : path.equals("/comments/galleryfixture.json") ? FAILED_GALLERY : THREAD;
+            String archiveFocus = "/comments/" + ArchivedCommentThread.POST + "/comment/";
+            boolean transientError = false;
+            if (archive != null && path.startsWith(archiveFocus)) {
+                String id = path.substring(archiveFocus.length(), path.length() - ".json".length());
+                transientError = unavailable.contains(id);
+                text = transientError ? "{}" : "[" + listing(POST) + "," + listing(archive.withoutReplies(id).toString()) + "]";
+            } else if (archive != null && path.equals("/comments/" + ArchivedCommentThread.POST + ".json")) {
+                text = "[" + listing(POST) + "," + ArchivedCommentThread.listing(archive.initial) + "]";
+            }
             String mime = blocked ? "text/html" : "application/json";
             byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
             Object buffer = bufferType.getConstructor().newInstance();
@@ -242,7 +318,8 @@ public final class InfinityApiLookupsDeviceTest {
             var headersConstructor = headers.getDeclaredConstructor(String[].class);
             headersConstructor.setAccessible(true);
             Object headersOut = headersConstructor.newInstance((Object) pairs);
-            return constructor.newInstance(request, protocol, blocked ? "Forbidden" : "OK", blocked ? 403 : 200,
+            return constructor.newInstance(request, protocol, blocked ? "Forbidden" : transientError ? "Unavailable" : "OK",
+                    blocked ? 403 : transientError ? 503 : 200,
                     null, headersOut, body, null, null, null, 0L, 0L, null);
         }
     }
