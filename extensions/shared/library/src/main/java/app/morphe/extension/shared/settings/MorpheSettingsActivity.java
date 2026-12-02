@@ -98,6 +98,7 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
         if (screen == null || screen.startsWith("morphe_category_") || rule != null) {
             OAuthSettings.migrateLegacyPreferences(this);
             FeedFilterSettings.preserveExistingLimits(PatchSettings.preferences(this));
+            InlineMediaLayout.migrate(PatchSettings.preferences(this));
             addPreferencesFromResource(resource("xml", BOOST_PACKAGE.equals(getPackageName())
                     ? "morphe_boost_settings_skeleton" : "morphe_settings"));
             if (rule != null) {
@@ -124,6 +125,12 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
             bindPatchPreferences(getPreferenceScreen());
             bindMatureContentLock();
             bindOAuthPreferences();
+            if ("morphe_category_media".equals(screen)) {
+                Preference alignment = findPreference(InlineMediaLayout.ALIGNMENT);
+                if (alignment instanceof ListPreference) {
+                    InlineMediaLayout.bindAlignment((ListPreference) alignment);
+                }
+            }
             if ("morphe_category_content_filtering".equals(screen)) bindFeedFilterPreferences();
             bindScreen(EXCEPTIONS, EXCEPTIONS);
             bindScreen("morphe_crash_logs", CRASHES);

@@ -7,6 +7,7 @@
 package app.morphe.extension.boost.media;
 
 import android.app.Activity;
+import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -33,6 +34,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.shared.settings.InlineMediaLayout;
 import app.morphe.extension.shared.settings.PatchSettings;
 
 public final class InlineMedia {
@@ -192,11 +194,13 @@ public final class InlineMedia {
         final List<View> added = new ArrayList<>();
         final List<MediaImage> images = new ArrayList<>();
         ViewTreeObserver observer;
+        InlineMediaLayout layout;
         boolean closed;
 
         Session(LinearLayout body, Object manager, boolean keepUrls) {
             this.body = body; this.manager = MediaNativeBindings.inlineManager(manager, body.getContext());
             this.keepUrls = keepUrls;
+            layout = InlineMediaLayout.read(body.getContext());
         }
 
         void add(View view, int position) {
@@ -232,6 +236,12 @@ public final class InlineMedia {
                 bind(body, manager);
                 return false;
             }
+            InlineMediaLayout updated = InlineMediaLayout.read(body.getContext());
+            if (!layout.sameAs(updated)) {
+                layout = updated;
+                for (MediaImage image : images) image.requestLayout();
+                return false;
+            }
             boolean focused = body.hasWindowFocus();
             for (MediaImage image : images) {
                 android.graphics.Rect visible = new android.graphics.Rect();
@@ -262,13 +272,14 @@ public final class InlineMedia {
         final CharSequence fallback;
         final String image, link;
         private final RectF touchBounds = new RectF();
+        private final Matrix mediaMatrix = new Matrix();
         boolean active, failed;
         float aspect;
 
         MediaImage(Session session, TextView prefix, CharSequence fallback, String image, String link) {
             super(session.body.getContext(), null);
             this.session = session; this.prefix = prefix; this.fallback = fallback; this.image = image; this.link = link;
-            setScaleType(ScaleType.FIT_CENTER);
+            setScaleType(ScaleType.MATRIX);
             setContentDescription("Inline image");
             int gap = Math.round(6 * getResources().getDisplayMetrics().density);
             setPadding(prefix.getPaddingLeft(), gap, prefix.getPaddingRight(), gap);
@@ -279,7 +290,6 @@ public final class InlineMedia {
         private boolean isOverImage(MotionEvent event) {
             Drawable drawable = getDrawable();
             if (drawable == null) return false;
-            // FIT_CENTER centers tall, height-capped images inside a full-width view.
             touchBounds.set(drawable.getBounds());
             getImageMatrix().mapRect(touchBounds);
             return touchBounds.contains(event.getX() - getPaddingLeft(), event.getY() - getPaddingTop());
@@ -304,6 +314,7 @@ public final class InlineMedia {
             super.setImageDrawable(drawable);
             if (drawable != null && drawable.getIntrinsicWidth() > 0 && drawable.getIntrinsicHeight() > 0) {
                 aspect = (float) drawable.getIntrinsicWidth() / drawable.getIntrinsicHeight();
+                if (session != null) positionImage();
                 requestLayout();
             }
         }
@@ -311,9 +322,34 @@ public final class InlineMedia {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec);
             int available = Math.max(1, width - getPaddingLeft() - getPaddingRight());
-            int height = aspect > 0 ? Math.min(getResources().getDisplayMetrics().heightPixels / 2,
-                    Math.round(available / aspect)) : Math.round(64 * getResources().getDisplayMetrics().density);
+            int height = aspect > 0 ? Math.max(1, Math.min(getResources().getDisplayMetrics().heightPixels / 2,
+                    (int) Math.ceil(session.layout.maxWidth(available) / aspect)))
+                    : Math.round(64 * getResources().getDisplayMetrics().density);
             setMeasuredDimension(width, resolveSize(height + getPaddingTop() + getPaddingBottom(), heightSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            positionImage();
+        }
+
+        private int availableWidth() {
+            return Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight());
+        }
+
+        private void positionImage() {
+            Drawable drawable = getDrawable();
+            int height = getHeight() - getPaddingTop() - getPaddingBottom();
+            if (drawable == null || drawable.getIntrinsicWidth() <= 0 || drawable.getIntrinsicHeight() <= 0
+                    || height <= 0 || getWidth() <= 0) return;
+            int available = availableWidth();
+            float scale = Math.min((float) session.layout.maxWidth(available) / drawable.getIntrinsicWidth(),
+                    (float) height / drawable.getIntrinsicHeight());
+            int mediaWidth = Math.round(drawable.getIntrinsicWidth() * scale);
+            mediaMatrix.setScale(scale, scale);
+            mediaMatrix.postTranslate(session.layout.left(available, mediaWidth),
+                    (height - drawable.getIntrinsicHeight() * scale) / 2f);
+            setImageMatrix(mediaMatrix);
         }
 
         void load() {
@@ -321,7 +357,7 @@ public final class InlineMedia {
             try {
                 // Native Glide handles caching, decoding, animation, and request cancellation.
                 MediaNativeBindings.loadInlineImage(session.manager, getContext(), image, this,
-                        Math.min(1024, Math.max(1, getWidth())), 1024, this::fail);
+                        Math.min(1024, session.layout.maxWidth(availableWidth())), 1024, this::fail);
             } catch (IllegalArgumentException | IllegalStateException exception) { fail(); }
         }
 

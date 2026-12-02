@@ -67,7 +67,7 @@ internal val morpheSettingsResourcesPatch = patch(default = false) {
         "settings",
         ResourceGroup("xml", "morphe_settings.xml", "morphe_settings_entry.xml",
             "morphe_exception_log.xml", "morphe_fatal_crash_logs.xml"),
-        ResourceGroup("layout", "morphe_settings_entry.xml", "morphe_log_text.xml"),
+        ResourceGroup("layout", "morphe_settings_entry.xml", "morphe_log_text.xml", "morphe_labeled_slider.xml"),
         ResourceGroup("drawable", "morphe_settings_icon.xml",
             *morpheSettingsIconNames.map { "patcheddit_icon_$it.xml" }.toTypedArray()),
         ResourceGroup("raw", "patcheddit_licenses.json"),
@@ -135,7 +135,8 @@ internal fun groupMorpheSettings(menu: Document) {
             "support_keyboard_gif_insertion"),
     )
     sections["morphe_category_media"]?.groupPreferences(
-        "Inline previews" to setOf("inline_media", "load_all_inline_media", "fix_post_thumbnails"),
+        "Inline previews" to setOf("inline_media", "load_all_inline_media", "fix_post_thumbnails",
+            "morphe_inline_width_percent", "morphe_inline_alignment"),
         "Playback and downloads" to setOf("fix_redgifs_api", "fix_comment_video_links", "fix_video_downloads",
             "animate_media_in_boost_gallery_previews", "open_reddit_media_links"),
         "Image tools" to setOf("fix_image_search", "tune_boost_image_dismissal", "use_public_imgur_api"),

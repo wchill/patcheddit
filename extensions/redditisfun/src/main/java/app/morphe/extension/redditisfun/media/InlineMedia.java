@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import app.morphe.extension.shared.settings.InlineMediaLayout;
 import app.morphe.extension.shared.settings.PatchSettings;
 
 public final class InlineMedia {
@@ -51,12 +52,6 @@ public final class InlineMedia {
     }
 
     static boolean enabled() { return PatchSettings.isEnabled(KEY, true); }
-    static boolean videos() { return enabled() && option("videos", true); }
-
-    private static int percent(TextView view, String name) {
-        int value = PatchSettings.preferences(view.getContext()).getInt("morphe_inline_" + name, 100);
-        return Math.max(10, Math.min(100, value / 5 * 5));
-    }
 
     /** Called only at RIF's body bind sites, after its normal rich-text rendering. */
     public static void setText(TextView view, CharSequence text) {
@@ -100,6 +95,7 @@ public final class InlineMedia {
         CharSequence original;
         boolean disposed;
         int width;
+        InlineMediaLayout mediaLayout;
         private Slot pressed;
         private float downX, downY;
         private boolean cancelled, held, outsideMedia;
@@ -120,14 +116,14 @@ public final class InlineMedia {
         Binding(TextView view, Spanned source) {
             owner = new WeakReference<>(view);
             original = source;
+            width = view.getWidth() - view.getTotalPaddingLeft() - view.getTotalPaddingRight();
+            mediaLayout = InlineMediaLayout.read(view.getContext());
             URLSpan[] links = source.getSpans(0, source.length(), URLSpan.class);
             Arrays.sort(links, (left, right) -> Integer.compare(source.getSpanStart(left), source.getSpanStart(right)));
             int end = -1;
             for (URLSpan link : links) {
                 int start = source.getSpanStart(link), next = source.getSpanEnd(link);
-                if (start < end || next <= start || !MediaLoader.supported(link.getURL(), videos())) continue;
-                String normalized = MediaLoader.normalize(link.getURL());
-                if (!videos() && isVideo(normalized)) continue;
+                if (start < end || next <= start || !MediaLoader.supported(link.getURL())) continue;
                 slots.add(new Slot(this, link, start, next));
                 end = next;
                 if (slots.size() == 16) break;
@@ -214,6 +210,12 @@ public final class InlineMedia {
                 view.setText(source);
                 return true;
             }
+            InlineMediaLayout updated = InlineMediaLayout.read(view.getContext());
+            if (!mediaLayout.sameAs(updated)) {
+                mediaLayout = updated;
+                render();
+                return false;
+            }
             Rect visible = new Rect();
             boolean shown = view.hasWindowFocus() && view.getWindowVisibility() == View.VISIBLE
                     && view.isShown() && view.getLocalVisibleRect(visible);
@@ -228,8 +230,8 @@ public final class InlineMedia {
                     if (active && !animation.isRunning()) animation.start();
                     if (!active) slot.stopAnimation();
                 }
-                if (slot.video != null) slot.video.visible(active && videos());
-                else if (active && slot.isVideo() && videos() && slot.album != null && slot.album.items.size() == 1) {
+                if (slot.video != null) slot.video.visible(active);
+                else if (active && slot.isVideo() && slot.album != null) {
                     slot.video = new InlineVideo(slot);
                     slot.video.visible(true);
                 }
@@ -267,8 +269,7 @@ public final class InlineMedia {
                 downY = event.getY();
                 held = cancelled = false;
                 if (option("long_press", true)) {
-                    int delay = PatchSettings.preferences(view.getContext()).getInt("morphe_inline_hold_delay", 250);
-                    view.postDelayed(hold, Math.max(100, Math.min(1000, delay / 50 * 50)));
+                    view.postDelayed(hold, InlineHoldDelayPreference.delay(PatchSettings.preferences(view.getContext())));
                 }
             } else if (pressed == null) {
                 if (!outsideMedia) return false;
@@ -323,7 +324,7 @@ public final class InlineMedia {
         long failedAt;
         private final Set<Runnable> callbacks = new HashSet<>();
         private float aspect;
-        private int displayWidth, displayHeight, nativeWidth;
+        private int displayWidth, displayHeight, laneWidth;
 
         Slot(Binding binding, URLSpan link, int start, int end) {
             this.binding = binding; this.link = link; this.start = start; this.end = end;
@@ -345,7 +346,7 @@ public final class InlineMedia {
             int request = ++generation;
             MediaLoader.resolve(view.getContext().getApplicationContext(), link.getURL(), result -> {
                 if (!valid(request)) return;
-                if (result == null || (result.items.size() == 1 && result.items.get(0).video != null && !videos())) {
+                if (result == null) {
                     loading = false;
                     fail();
                     binding.render();
@@ -380,7 +381,6 @@ public final class InlineMedia {
                 result.drawable.setCallback(this);
                 if (aspect == 0) {
                     aspect = (float) result.drawable.getIntrinsicWidth() / result.drawable.getIntrinsicHeight();
-                    nativeWidth = result.nativeWidth;
                 }
                 MediaLoader.Item item = album.items.get(next);
                 if (isVideo() && item.width > 0 && item.height > 0) aspect = (float) item.width / item.height;
@@ -425,21 +425,20 @@ public final class InlineMedia {
             TextView view = binding.owner.get();
             if (view == null) return 0;
             DisplayMetrics screen = view.getResources().getDisplayMetrics();
-            int nominal = Math.max(1, screen.widthPixels - Math.round(24 * screen.density));
-            int width = Math.min(nominal, binding.width > 0 ? binding.width : nominal);
+            int available = binding.width > 0 ? binding.width
+                    : screen.widthPixels - view.getTotalPaddingLeft() - view.getTotalPaddingRight();
+            laneWidth = InlineMediaLayout.lineWidth(text, start, end, available);
+            int width = binding.mediaLayout.maxWidth(laneWidth);
             int height = screen.widthPixels * 2;
-            if (option("limit_width", false)) width = Math.min(width, nominal * percent(view, "max_width") / 100);
-            if (option("limit_height", false)) height = Math.min(height, screen.heightPixels * percent(view, "max_height") / 100);
             if (isVideo()) height = Math.min(height, screen.heightPixels * 9 / 10);
             float ratio = aspect > 0 ? aspect : 2;
-            if (!option("scale", true) && nativeWidth > 0) width = Math.min(width, nativeWidth);
             displayWidth = Math.max(1, Math.min(width, (int) (height * ratio)));
-            displayHeight = Math.max(1, (int) (displayWidth / ratio));
+            displayHeight = Math.max(1, Math.min(height, (int) Math.ceil(displayWidth / ratio)));
             if (metrics != null) {
                 metrics.ascent = metrics.top = -displayHeight - Math.round(6 * screen.density);
                 metrics.descent = metrics.bottom = 0;
             }
-            return displayWidth;
+            return laneWidth;
         }
 
         boolean bounds(TextView view) {
@@ -451,7 +450,8 @@ public final class InlineMedia {
             int line = layout.getLineForOffset(offset);
             if (line >= view.getMaxLines() || (layout.getEllipsisCount(line) > 0
                     && offset >= layout.getLineStart(line) + layout.getEllipsisStart(line))) return false;
-            float x = layout.getPrimaryHorizontal(offset) + view.getTotalPaddingLeft() - view.getScrollX();
+            float x = layout.getLineLeft(line) + binding.mediaLayout.left(laneWidth, displayWidth)
+                    + view.getTotalPaddingLeft() - view.getScrollX();
             float y = layout.getLineBaseline(line) + view.getTotalPaddingTop() - view.getScrollY();
             box.set(x, y - displayHeight, x + displayWidth, y);
             return true;
@@ -459,6 +459,7 @@ public final class InlineMedia {
 
         @Override public void draw(@NonNull Canvas canvas, CharSequence text, int start, int end, float x,
                                    int top, int y, int bottom, @NonNull Paint paint) {
+            x += binding.mediaLayout.left(laneWidth, displayWidth);
             RectF area = new RectF(x, y - displayHeight, x + displayWidth, y);
             int saved = canvas.save();
             canvas.clipRect(area);
@@ -471,7 +472,7 @@ public final class InlineMedia {
                 float scale = Math.min(area.width() / drawable.getIntrinsicWidth(), area.height() / drawable.getIntrinsicHeight());
                 float width = drawable.getIntrinsicWidth() * scale, height = drawable.getIntrinsicHeight() * scale;
                 canvas.translate(area.centerX() - width / 2, area.centerY() - height / 2);
-                drawable.setBounds(0, 0, (int) width, (int) height);
+                drawable.setBounds(0, 0, Math.round(width), Math.round(height));
                 drawable.draw(canvas);
                 canvas.restoreToCount(saved);
                 saved = canvas.save();

@@ -65,9 +65,16 @@ public final class RifInlineMediaDeviceTest {
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         activity = PatchedditInstrumentation.instance.startActivitySync(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
+            PatchedditInstrumentation.instance.waitForIdleSync();
             set("morphe_patch_inline_media", true);
+            check(preferences.edit().putBoolean("morphe_inline_ignore_taps", true)
+                    .putBoolean("morphe_inline_scale", false).putBoolean("morphe_inline_limit_height", true)
+                    .putInt("morphe_inline_max_height", 10).putBoolean("morphe_inline_videos", false)
+                    .commit(), "Could not simulate an upgrade from removed settings");
             set("morphe_inline_autoplay", false);
             check(preferences.edit().remove("morphe_inline_keep_urls").commit(), "Could not reset URL visibility default");
+            check(preferences.edit().putString("morphe_inline_width_percent", "80")
+                    .putString("morphe_inline_alignment", "left").commit(), "Could not set fixture layout defaults");
             onMain(() -> {
                 ScrollView scroll = new ScrollView(activity);
                 rows = new LinearLayout(activity);
@@ -97,6 +104,7 @@ public final class RifInlineMediaDeviceTest {
                 Object value = before.get(key);
                 if (value == null) restore.remove(key);
                 else if (value instanceof Boolean) restore.putBoolean(key, (Boolean) value);
+                else if (value instanceof String) restore.putString(key, (String) value);
                 else restore.putInt(key, (Integer) value);
             }
             check(restore.commit(), "Could not restore inline-media preferences");
@@ -179,8 +187,8 @@ public final class RifInlineMediaDeviceTest {
                     "Unrelated or recursive wrapper was accepted");
         }
         for (String path : new String[]{"thumbnail/reddit.com/fixture", "download/other.example/fixture"}) {
-            check(!(Boolean) callStatic("MediaLoader", "supported", new Class<?>[]{String.class, boolean.class},
-                    "https://matrix.redditspace.com/_matrix/media/v3/" + path, true), "Unsupported Matrix route was accepted");
+            check(!(Boolean) callStatic("MediaLoader", "supported", new Class<?>[]{String.class},
+                    "https://matrix.redditspace.com/_matrix/media/v3/" + path), "Unsupported Matrix route was accepted");
         }
         Object manifest = callStatic("RedditDash", "parse", new Class<?>[]{String.class, String.class},
                 "https://v.redd.it/fixture", dash());
@@ -278,8 +286,8 @@ public final class RifInlineMediaDeviceTest {
     }
 
     private static void linksAndLayout() throws Exception {
-        check(!(Boolean) callStatic("MediaLoader", "supported", new Class<?>[]{String.class, boolean.class},
-                "https://imgur.com.evil.example/a/fixture", true), "Host suffix spoofing was accepted");
+        check(!(Boolean) callStatic("MediaLoader", "supported", new Class<?>[]{String.class},
+                "https://imgur.com.evil.example/a/fixture"), "Host suffix spoofing was accepted");
         check(callStatic("MediaLoader", "normalize", new Class<?>[]{String.class}, "https://user:pass@i.imgur.com/a.png") == null,
                 "URL credentials were accepted");
         String text = IMAGE + " label gif unrelated";
@@ -306,7 +314,9 @@ public final class RifInlineMediaDeviceTest {
             Object[] spans = slots(view);
             Object first = spans[0];
             RectF box = bounds(view, first);
-            check(box.width() <= 400 && Math.abs(box.width() / box.height() - 2) < .02, "Wrong image geometry");
+            int width = view.getWidth() - view.getTotalPaddingLeft() - view.getTotalPaddingRight();
+            check(box.width() == width * 80 / 100 && Math.abs(box.width() / box.height() - 2) < .02,
+                    "Image did not scale to the width cap with stale sizing preferences");
             int initial = opens;
             tap(view, box.centerX(), box.centerY());
             check(opens == initial + 1 && selections == 0, "Image tap also selected the comment or opened twice");
@@ -338,12 +348,16 @@ public final class RifInlineMediaDeviceTest {
             Object before = get(firstSlot(view), "decoded");
             bind(view, body);
             check(get(firstSlot(view), "decoded") == before, "Rebinding restarted the same image");
-            set("morphe_inline_limit_width", true);
-            preferences.edit().putInt("morphe_inline_max_width", 10).commit();
-            view.requestLayout();
+            preferences.edit().putString("morphe_inline_width_percent", "25")
+                    .putString("morphe_inline_alignment", "right").commit();
+            view.invalidate();
             return null;
         });
-        await(() -> onMain(() -> bounds(view, firstSlot(view)).width() <= 110), "Width percentage was not applied");
+        await(() -> onMain(() -> {
+            RectF box = bounds(view, firstSlot(view));
+            int width = view.getWidth() - view.getTotalPaddingLeft() - view.getTotalPaddingRight();
+            return box.width() == width / 4 && box.right == view.getWidth() - view.getTotalPaddingRight();
+        }), "Live width or right alignment was not applied");
         onMain(() -> {
             Object decoded = get(firstSlot(view), "decoded");
             set("morphe_inline_keep_urls", true);
@@ -353,7 +367,8 @@ public final class RifInlineMediaDeviceTest {
             rows.removeView(view);
             return null;
         });
-        set("morphe_inline_limit_width", false);
+        preferences.edit().putString("morphe_inline_width_percent", "80")
+                .putString("morphe_inline_alignment", "left").commit();
     }
 
     private static void asynchronousBodies() throws Exception {
@@ -518,6 +533,7 @@ public final class RifInlineMediaDeviceTest {
             return container;
         });
         TextView body = row(host, link("https://v.redd.it/fixture"), 320, false);
+        await(() -> onMain(body::hasWindowFocus), "Inline video row did not get window focus");
         await(() -> onMain(() -> get(firstSlot(body), "video") != null), "Video row did not bind");
         onMain(() -> { invoke(get(firstSlot(body), "video"), "tap"); return null; });
         await(() -> onMain(() -> {
@@ -547,11 +563,12 @@ public final class RifInlineMediaDeviceTest {
                 .putExtra("morphe_screen", "morphe_category_media").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         onMain(() -> {
             android.preference.PreferenceActivity screen = (android.preference.PreferenceActivity) settings;
-            check(screen.findPreference("morphe_inline_max_width") != null, "Inline sizing settings were not included");
+            check(screen.findPreference("morphe_inline_width_percent") != null, "Inline sizing settings were not included");
             check(((android.preference.CheckBoxPreference) screen.findPreference("morphe_inline_keep_urls")).isChecked(),
                     "Keep inline media URLs option was not enabled");
-            check("morphe_inline_videos".equals(screen.findPreference("morphe_inline_autoplay").getDependency()),
-                    "Autoplay lost its video dependency");
+            check(screen.findPreference("morphe_inline_videos") == null
+                            && screen.findPreference("morphe_inline_autoplay").isEnabled(),
+                    "Autoplay still requires the removed video setting");
             settings.finish();
             return null;
         });

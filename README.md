@@ -41,6 +41,7 @@ In addition, patches for some apps contain additional features that were not pre
     * **Comment filtering mode** defaults to **Collapse comments**, which keeps matching branches available to expand using the app's normal controls. Choose **Hide comments** to remove matching branches from view instead. This choice does not affect post filters.
     * **Post types to hide** covers text, images, GIFs, galleries, videos, links, polls, and crossposts. Use **Filter posts by karma**, **Filter comments by karma**, or **Filter posts by number of comments** to apply the corresponding minimum and maximum. Set a minimum score of 1 to filter posts or comments with zero or negative scores. Leaving a limit blank makes it unrestricted; items with a missing or hidden score aren't filtered by score. **Hide controversial comments** works independently of these switches.
     * Filters are off by default. Refresh a feed or reopen a thread after changing them; they won't change your Reddit account or posts and comments already loaded.
+* In Boost, Relay, and rif is fun, **Patcheddit > Media** has a slider for maximum inline media width, from 25% to 100% of the available post or comment width in 5-point steps. Previews default to **80%, left-aligned**; you can also center or right-align them.
 * Every supported client exposes a Patcheddit settings menu with consistently sized, bundled icons. Included optional features register their own controls; deselected patches do not leave behind inactive options. **About Patcheddit** shows the installed patches version, checks for updates, and links to releases, the project, and r/Patcheddit. **Credits** lists GitHub contributors and includes offline license notices. Pre-release builds also check the development release channel.
     * Feature switches default to the patch's existing runtime behavior.
     * OAuth client ID, redirect URI and user-agent overrides for clients other than Boost are settable in the Patcheddit settings menu. Empty overrides use the values configured when patching. For Boost, these settings are adjustable in the stock Developer settings menu.
@@ -52,6 +53,7 @@ In addition, patches for some apps contain additional features that were not pre
 * Boost patches target the official [Boost 1.14.4 APK](https://github.com/rubenmayayo/boost-for-reddit/releases/tag/v1.14.4).
 * **Load all inline media** shows linked images and GIFs immediately after their corresponding links in comments and text-post bodies, respecting Boost's inline-media setting. Only taps on the image itself open the preview. **Patcheddit > Media > Keep inline media URLs** defaults to on; turning it off hides bare URLs without removing descriptive labels.
 * **Fix image search** updates Google's image search to Google Lens while keeping Yandex and TinEye in the image-search submenu.
+* **Swipe image away faster** is a sensitivity score, not a percentage. **12** keeps Boost's original behavior, **13–50** enables quick flicks without changing the 15% drag threshold, and higher scores lower the threshold to 10% at **100** (the default).
 * Boost 1.14.3 also handles the image-post submission kind, search callback lifecycle checks and media-viewer insets natively, so those overrides are no longer injected. The remaining navigation patches still support Patcheddit's custom navigation hosts and layout behavior.
 * Boost handles cached Redgifs playback without a separate fix.
 * **Repeat Boost thread level colors** repeats the color pattern in deep comment chains when **Thread level indicator** is set to colored lines or colored bars.
@@ -98,7 +100,7 @@ In addition, patches for some apps contain additional features that were not pre
 
 ### reddit is fun
 * **Reddit API fixes** opens wrapped Reddit images and Matrix-hosted Reddit images in the built-in viewer, even without **Inline media**.
-* **Inline media** displays images, animated images, albums, and videos in comments and text posts, with sizing and playback controls under **Patcheddit > Media**. URLs are kept above previews by default; turn off **Keep inline media URLs** to hide bare URLs.
+* **Inline media** displays images, animated images, albums, and videos in comments and text posts. Previews scale to fit within the selected width. Turn off **Autoplay inline videos** to start videos by tapping them instead. URLs are kept above previews by default; turn off **Keep inline media URLs** to hide bare URLs.
 * Restores Imgur album and gallery loading in the built-in viewer, album thumbnails, and links that include a title.
 * Restores native Redgifs playback and returns safely when a video is unavailable.
 * Enables pro features in free RIF. **Block ads** independently prevents feed, banner, and image-viewer ad loading. After changing it, refresh feeds and reopen albums.

@@ -64,7 +64,8 @@ public final class BoostInlineMediaDeviceTest {
         loader = context.getClassLoader();
         SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         String[] keys = {KEY, KEEP, "pref_comments_inline_media", "pref_saved_version",
-                "pref_dev_reddit_client_id", "pref_dev_reddit_redirect_url", "pref_dev_reddit_user_agent"};
+                "pref_dev_reddit_client_id", "pref_dev_reddit_redirect_url", "pref_dev_reddit_user_agent",
+                "morphe_inline_alignment", "morphe_inline_width_percent"};
         String[] defaults = {"fixture", "http://localhost", "android:fixture:1"};
         SharedPreferences backup = context.getSharedPreferences("patcheddit_inline_fixture_backup", Context.MODE_PRIVATE);
         if (backup.contains("pending")) {
@@ -73,7 +74,7 @@ public final class BoostInlineMediaDeviceTest {
         }
         if ("true".equals(arguments.getString("reset-fixture-settings"))) {
             SharedPreferences.Editor reset = preferences.edit().remove(KEY).remove(KEEP);
-            for (int i = 4; i < keys.length; i++) {
+            for (int i = 4; i < 4 + defaults.length; i++) {
                 if (defaults[i - 4].equals(preferences.getString(keys[i], ""))) reset.remove(keys[i]);
             }
             check(reset.commit(), "Could not remove initial fixture settings");
@@ -83,21 +84,17 @@ public final class BoostInlineMediaDeviceTest {
         check(backup.edit().putBoolean("pending", true).commit(), "Could not save fixture recovery state");
         SharedPreferences.Editor setup = preferences.edit().putBoolean(KEY, true).remove(KEEP).putBoolean(keys[2], true)
                 .putInt(keys[3], context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode);
-        for (int i = 4; i < keys.length; i++) {
+        setup.putString("morphe_inline_alignment", "center").putString("morphe_inline_width_percent", "80");
+        for (int i = 4; i < 4 + defaults.length; i++) {
             if (preferences.getString(keys[i], "").isEmpty()) setup.putString(keys[i], defaults[i - 4]);
         }
         check(setup.commit(), "Could not configure inline-media fixture");
         try {
             transport(context);
             var instrumentation = PatchedditInstrumentation.instance;
-            var monitor = instrumentation.addMonitor(
-                    "com.rubenmayayo.reddit.ui.submissions.subreddit.MainActivity", null, false);
-            try {
-                context.startActivity(context.getPackageManager().getLaunchIntentForPackage(context.getPackageName())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                activity = monitor.waitForActivityWithTimeout(15_000);
-                check(activity != null, "Native Boost test host did not start");
-            } finally { instrumentation.removeMonitor(monitor); }
+            activity = instrumentation.startActivitySync(new Intent()
+                    .setClassName(context, "com.rubenmayayo.reddit.ui.preferences.v2.SettingsActivityCompat")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             onMain(() -> { previewTaps(); return null; });
             if ("true".equals(arguments.getString("touch-only"))) return;
             onMain(() -> {
@@ -108,7 +105,7 @@ public final class BoostInlineMediaDeviceTest {
                 activity.setContentView(scroll);
                 return null;
             });
-            previewSurvivesFocusLoss();
+            previewSurvivesFocusLoss(preferences);
             String html = body();
             LinearLayout table = onMain(() -> table(html));
             await(() -> onMain(() -> loaded(table) == 5), "Not all five linked images loaded");
@@ -159,11 +156,25 @@ public final class BoostInlineMediaDeviceTest {
         }
     }
 
-    private static void previewSurvivesFocusLoss() throws Exception {
+    private static void previewSurvivesFocusLoss(SharedPreferences preferences) throws Exception {
         LinearLayout table = onMain(() -> table("<p><a href=\"" + BASE + "one.png\">Image</a></p>"));
         ImageView preview = onMain(() -> previews(table).get(0));
+        await(() -> onMain(table::hasWindowFocus), "Native Boost window did not get focus");
         await(() -> onMain(() -> preview.getDrawable() != null), "Focus-test preview did not load");
         Drawable loaded = onMain(preview::getDrawable);
+        onMain(() -> {
+            check(preferences.edit().putString("morphe_inline_width_percent", "40")
+                    .putString("morphe_inline_alignment", "right").commit(), "Could not change the live preview settings");
+            preview.invalidate();
+            return null;
+        });
+        await(() -> onMain(() -> {
+            RectF box = new RectF(loaded.getBounds());
+            preview.getImageMatrix().mapRect(box);
+            int width = preview.getWidth() - preview.getPaddingLeft() - preview.getPaddingRight();
+            return preview.getDrawable() == loaded && Math.abs(box.width() - width * 40 / 100) <= 1
+                    && Math.abs(box.right - width) <= 1;
+        }), "Live width or right alignment did not update without reloading");
         Dialog overlay = onMain(() -> {
             Dialog dialog = new Dialog(activity);
             TextView label = new TextView(activity);
@@ -198,7 +209,13 @@ public final class BoostInlineMediaDeviceTest {
             });
             await(() -> onMain(() -> preview.getDrawable() == null), "The hidden preview retained its drawable");
         } finally {
-            onMain(() -> { overlay.dismiss(); rows.removeView(table); return null; });
+            onMain(() -> {
+                overlay.dismiss();
+                rows.removeView(table);
+                preferences.edit().putString("morphe_inline_width_percent", "80")
+                        .putString("morphe_inline_alignment", "center").apply();
+                return null;
+            });
         }
     }
 
@@ -301,7 +318,13 @@ public final class BoostInlineMediaDeviceTest {
                 check(previews(table).size() == 5, "Native " + (comment ? "comment" : "post") + " binder missed media");
                 return table;
             });
-            await(() -> onMain(() -> loaded(body) == 5), "Native body images did not load");
+            for (ImageView image : onMain(() -> previews(body))) {
+                await(() -> onMain(() -> {
+                    if (image.getWidth() == 0) return false;
+                    image.requestRectangleOnScreen(new Rect(0, 0, image.getWidth(), image.getHeight()), true);
+                    return image.getDrawable() != null;
+                }), "Native " + (comment ? "comment" : "post") + " preview did not load");
+            }
             onMain(() -> { ordered(body, 5); rows.removeAllViews(); return null; });
         }
         onMain(() -> {

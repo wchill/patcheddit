@@ -295,9 +295,18 @@ On Android 7, run `BoostFullBackupDeviceTest` with `--arg phase=legacy` to check
 that patched Boost starts and shows only its native settings-only backup actions.
 The full backup/restore fixture still requires Android 8 or newer.
 
+## Inline-media layout device test
+
+On disposable Boost, Relay Free/Pro, and rif Free/Platinum installs with inline
+media included, run `InlineMediaLayoutDeviceTest` with
+`--source test/device/InlineMediaLayoutDeviceTest.java`. It checks the slider's
+percentage label and persistence, every width and alignment against painted
+previews in LTR and RTL layouts, and the rif width preference migration.
+
 ## RIF inline-media device tests
 
 Install the patched free and Platinum APKs, signed with the matching test keys.
+Open each app once and dismiss any startup dialogs before running the fixture.
 The fixture exercises native body layouts, synthetic images/albums/video, gestures,
 cache expiry, failure recovery, and player teardown. It restores changed preferences.
 

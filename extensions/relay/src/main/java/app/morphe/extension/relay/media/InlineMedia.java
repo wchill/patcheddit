@@ -18,7 +18,6 @@ import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ImageSpan;
-import android.text.style.LeadingMarginSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.URLSpan;
 import android.util.Log;
@@ -39,6 +38,7 @@ import java.util.WeakHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.shared.settings.InlineMediaLayout;
 import app.morphe.extension.shared.settings.PatchSettings;
 import reddit.news.oauth.glide.GlideImageSpan;
 import reddit.news.oauth.glide.GlideImageSpanTarget;
@@ -73,7 +73,7 @@ public final class InlineMedia {
         for (Preview preview : text.getSpans(start, end, Preview.class)) {
             int position = text.getSpanStart(preview);
             if (position < start || position >= end) continue;
-            float localX = x - layout.getLineLeft(line);
+            float localX = x - layout.getLineLeft(line) - preview.left();
             int height = preview.height(), width = preview.displayWidth();
             float localY = y - (layout.getLineBaseline(line) - height);
             // Reserve the outside of the preview for the comment, not the image viewer.
@@ -140,13 +140,17 @@ public final class InlineMedia {
         ViewTreeObserver observer;
         boolean closed, rendering, keep, releasePending, resizePending, enabled = true;
         int width;
+        InlineMediaLayout mediaLayout;
 
         Session(TextView view, Spanned original) {
             owner = new WeakReference<>(view);
             this.original = original;
             source = source(original);
             frameHeight = Math.round(320 * view.getResources().getDisplayMetrics().density);
-            width = Math.max(1, availableWidth(view));
+            width = availableWidth(view);
+            if (width <= 0) width = Math.max(1, view.getResources().getDisplayMetrics().widthPixels
+                    - view.getTotalPaddingLeft() - view.getTotalPaddingRight());
+            mediaLayout = InlineMediaLayout.read(view.getContext());
             URLSpan[] links = source.getSpans(0, source.length(), URLSpan.class);
             Arrays.sort(links, (left, right) -> Integer.compare(source.getSpanStart(left), source.getSpanStart(right)));
             int previousEnd = -1;
@@ -267,9 +271,12 @@ public final class InlineMedia {
             if (!current()) { close(); return true; }
             int available = Math.max(1, availableWidth(view));
             boolean included = NativeInlineMedia.isIncluded();
-            if (available != width || keep != PatchSettings.isEnabled(KEEP, true) || included != enabled) {
+            InlineMediaLayout updated = InlineMediaLayout.read(view.getContext());
+            if (available != width || keep != PatchSettings.isEnabled(KEEP, true) || included != enabled
+                    || !mediaLayout.sameAs(updated)) {
                 width = available;
                 enabled = included;
+                mediaLayout = updated;
                 render();
             }
             if (!enabled) {
@@ -334,12 +341,14 @@ public final class InlineMedia {
             aspect = ASPECTS.get(url);
         }
 
+        private int laneWidth = 1;
+
         int width() {
-            int margin = 0;
-            for (LeadingMarginSpan span : session.source.getSpans(start, end, LeadingMarginSpan.class)) {
-                margin += span.getLeadingMargin(true);
-            }
-            return Math.max(1, session.width - margin);
+            return session.mediaLayout.maxWidth(laneWidth);
+        }
+
+        int left() {
+            return session.mediaLayout.left(laneWidth, displayWidth());
         }
 
         int height() {
@@ -400,17 +409,18 @@ public final class InlineMedia {
             invalidateDrawable(value);
         }
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt metrics) {
+            laneWidth = InlineMediaLayout.lineWidth(text, start, end, session.width);
             if (metrics != null) {
                 metrics.top = metrics.ascent = -height();
                 metrics.bottom = metrics.descent = 0;
             }
-            return width();
+            return laneWidth;
         }
         @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
                                    float x, int top, int y, int bottom, Paint paint) {
             int save = canvas.save();
             int width = displayWidth(), height = height();
-            canvas.translate(x, y - height);
+            canvas.translate(x + left(), y - height);
             if (drawable != null && aspect != null) {
                 drawable.setBounds(0, 0, width, height);
                 drawable.draw(canvas);

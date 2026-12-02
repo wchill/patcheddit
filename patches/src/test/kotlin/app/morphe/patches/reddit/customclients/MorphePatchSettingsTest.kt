@@ -175,16 +175,14 @@ class MorphePatchSettingsTest {
     }
 
     @Test
-    fun keepsBoostControlsOutOfTheSkeletonAndPreservesTheExactSliderRangeAndDefault() {
+    fun keepsBoostControlsOutOfTheSkeletonAndAddsTheLabeledDismissalSlider() {
         val menu = resource("boost/xml/morphe_boost_settings_skeleton.xml")
         assertEquals(0, menu.documentElement.childElements().size)
         val options = resource("boost/xml/morphe_boost_image_dismiss_options.xml")
         addMorphePatchPreference(menu, switch(), spec("morphe_patch_image_tuning"), options)
-        val slider = elements(menu, "SeekBarPreference").single()
-        assertEquals("12", slider.getAttribute("android:min"))
-        assertEquals("100", slider.getAttribute("android:max"))
-        assertEquals("100", slider.getAttribute("android:defaultValue"))
-        assertEquals("true", slider.getAttribute("android:showSeekBarValue"))
+        val slider = elements(menu, "app.morphe.extension.boost.media.ImageDismissSensitivityPreference").single()
+        assertEquals("@layout/morphe_labeled_slider", slider.getAttribute("android:layout"))
+        assertEquals("morphe_boost_image_dismiss_sensitivity", slider.getAttribute("android:key"))
         assertEquals("morphe_patch_image_tuning", slider.getAttribute("android:dependency"))
         assertFalse(keys(menu).contains("morphe_boost_search_show_active_subreddits"))
     }
@@ -221,20 +219,33 @@ class MorphePatchSettingsTest {
 
     @Test
     fun groupsMediaByPurposeAndKeepsInlineOptionsWithTheirMasterSwitch() {
-        for (path in listOf("settings/xml/morphe_settings.xml", "boost/xml/morphe_boost_settings_skeleton.xml")) {
+        for ((path, options, inline) in listOf(
+            Triple("settings/xml/morphe_settings.xml", "settings/xml/morphe_rif_inline_media.xml", "morphe_patch_inline_media"),
+            Triple("settings/xml/morphe_settings.xml", "settings/xml/morphe_relay_inline_media.xml", "morphe_patch_inline_media"),
+            Triple("boost/xml/morphe_boost_settings_skeleton.xml", "boost/xml/morphe_boost_inline_media.xml", "morphe_patch_load_all_inline_media"),
+        )) {
             val menu = resource(path)
             val video = "morphe_patch_fix_video_downloads"
-            val inline = "morphe_patch_inline_media"
             val media = spec(video).copy(category = "Media")
             addMorphePatchPreference(menu, switch(), media)
-            addMorphePatchPreference(menu, switch(), media.copy(key = inline), resource("settings/xml/morphe_rif_inline_media.xml"))
+            addMorphePatchPreference(menu, switch(), media.copy(key = inline), resource(options))
             groupMorpheSettings(menu)
             val section = menu.documentElement.childElements().single { it.getAttribute("android:key") == "morphe_category_media" }
             val groups = section.childElements()
             assertEquals(listOf("Inline previews", "Playback and downloads"), groups.map { it.getAttribute("android:title") })
-            assertEquals(inline, groups[0].childElements().first().getAttribute("android:key"))
-            val width = groups[0].childElements().single { it.getAttribute("android:key") == "morphe_inline_max_width" }
-            assertEquals("morphe_inline_limit_width", width.getAttribute("android:dependency"))
+            val controls = groups[0].childElements().associateBy { it.getAttribute("android:key") }
+            val client = options.substringAfterLast("/").removePrefix("morphe_").substringBefore("_")
+            val keepUrls = if (client == "rif") "morphe_inline_keep_urls" else "morphe_${client}_inline_keep_urls"
+            val sharedOrder = listOf(inline, "morphe_inline_width_percent", "morphe_inline_alignment", keepUrls)
+            val rifOptions = listOf("morphe_inline_album_navigation", "morphe_inline_autoplay",
+                "morphe_inline_long_press", "morphe_inline_hold_delay")
+            assertEquals(sharedOrder + if (client == "rif") rifOptions else emptyList(), controls.keys.toList())
+            val width = controls.getValue("morphe_inline_width_percent")
+            assertEquals("app.morphe.extension.shared.settings.InlineMediaWidthPreference", width.tagName)
+            assertEquals(inline, width.getAttribute("android:dependency"))
+            val alignment = controls.getValue("morphe_inline_alignment")
+            assertEquals(inline, alignment.getAttribute("android:dependency"))
+            assertEquals("left", alignment.getAttribute("android:defaultValue"))
             assertEquals(video, groups[1].childElements().single().getAttribute("android:key"))
         }
     }
