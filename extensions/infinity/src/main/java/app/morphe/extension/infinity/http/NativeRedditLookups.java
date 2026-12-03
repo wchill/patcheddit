@@ -10,13 +10,16 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import app.morphe.extension.shared.fixes.api.FailedGalleryMetadataPatch;
 import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
 import app.morphe.extension.shared.fixes.feed.RedditFeedMetadata;
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
+import app.morphe.extension.shared.requests.RedditNetworkThrottle;
 import app.morphe.extension.shared.settings.FeedFilterSettings;
 import okhttp3.Call;
 import okhttp3.Connection;
@@ -40,8 +43,26 @@ public final class NativeRedditLookups {
     private static final MoreChildrenResponsePatch MORE = new MoreChildrenResponsePatch();
     private static final FailedGalleryMetadataPatch GALLERY = new FailedGalleryMetadataPatch();
     private static final String[] RESPONSE_HEADERS = {"Content-Type", "Content-Encoding", "WWW-Authenticate"};
+    private static final Map<Object, RedditNetworkThrottle.Permit> EXCHANGES = new IdentityHashMap<>();
 
     private NativeRedditLookups() {}
+
+    public static void startExchange(Object exchange, Object request, Object call) throws IOException {
+        HttpUrl url = HttpUrl.parse(requestUrl(request));
+        if (url == null || !RedditRouteResponseShim.isRedditHost(url.host())) return;
+        RedditNetworkThrottle.Permit permit = RedditNetworkThrottle.acquire(url.host(), () -> canceled(call));
+        synchronized (EXCHANGES) {
+            EXCHANGES.put(exchange, permit);
+        }
+    }
+
+    public static void finishExchange(Object exchange) {
+        RedditNetworkThrottle.Permit permit;
+        synchronized (EXCHANGES) {
+            permit = EXCHANGES.remove(exchange);
+        }
+        if (permit != null) permit.close();
+    }
 
     public static Object intercept(Object chain, Object nativeRequest) throws IOException {
         HttpUrl url = HttpUrl.parse(requestUrl(nativeRequest));
@@ -232,6 +253,7 @@ public final class NativeRedditLookups {
     }
 
     private static String requestUrl(Object request) { throw unbound(); }
+    private static boolean canceled(Object call) { throw unbound(); }
     private static String requestMethod(Object request) { throw unbound(); }
     private static String requestReferer(Object request) { throw unbound(); }
     private static Object nativeForm(Object request) { throw unbound(); }

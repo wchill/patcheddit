@@ -10,6 +10,7 @@ import app.morphe.patches.reddit.customclients.boostforreddit.fix.apilookups.fix
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.feed.fixRAll
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.gallery.fixFailedGalleryImagesPatch
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.login.modifyLoginWebView
+import app.morphe.patches.reddit.customclients.boostforreddit.fix.morecomments.fixMoreCommentsPatch
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.slink.fixSlinksPatch
 import app.morphe.patches.reddit.customclients.redditApiPatch
 import app.morphe.patches.reddit.customclients.legacySpoofClientPatch
@@ -22,6 +23,7 @@ val redditApiPatch = redditApiPatch(
     fixFailedGalleryImagesPatch,
     fixRAll,
     fixSlinksPatch,
+    fixMoreCommentsPatch,
 )
 
 @Suppress("unused")

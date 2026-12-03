@@ -38,6 +38,14 @@ Use `RedditRouteResponseShim` for Reddit API interceptors that match the outgoin
 Use a predicate for dynamic routes; filters that inspect the final response URL after redirects
 should keep that check on the response.
 
+Reddit HTTP requests to `reddit.com` and its subdomains share a per-process Guava `RateLimiter`
+for 20 starts per second and a semaphore for 20 active exchanges. Apply both at the exchange
+boundary, after cache lookups, and release the slot when the response body finishes or closes.
+
+The shared `/api/morechildren` fallback returns each branch parent-first. If an upstream
+error defers children, use Reddit's `more` rows to place the continuations. The request
+identifies the post and child IDs, but not their parents.
+
 To pass extra data to a native post or comment model, write a `patchedditMetadata` object
 inside the Thing's `data`. Patches can read and modify it using
 `ThingMetadataCarrier.getPatchedditMetadata()`; the map is mutable and never null.
@@ -188,10 +196,24 @@ while a History page is waiting for a response.
 
 On a disposable Infinity APK with **Reddit API fixes**, run
 `--suite app.patcheddit.fixture.InfinityApiLookupsDeviceTest` with
-`--source test/device/InfinityApiLookupsDeviceTest.java`. Use `--arg stock=plus`
-or `--arg stock=patreon` for 8.4.0, or `--arg stock=legacy-plus` for Plus 8.1.4.
-The fixture exercises the native HTTP call path with fake Reddit replies, including
-gallery repair with a bounded image header request.
+`--source test/device/InfinityApiLookupsDeviceTest.java --source test/device/ArchivedCommentThread.java`.
+Use `--arg stock=plus` or `--arg stock=patreon` for 8.4.0, `--arg stock=plus-835`
+for Plus 8.3.5, or `--arg stock=legacy-plus` for Plus 8.1.4. The fixture exercises
+the native HTTP path with scripted Reddit replies.
+
+To replay thread `1ya8t7g`, fetch the archive snapshots and pass both as assets:
+
+```sh
+curl -fsS 'https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=1ya8t7g&limit=5000' -o thread.json
+curl -fsS 'https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=1ya8t7g&limit=500' -o thread-limited.json
+```
+
+For Infinity, add `--asset thread.json --asset thread-limited.json --arg archive=true`
+to check depth-29 ordering, a batch of over 20 replies, and separate continuation parents.
+For Boost, use the same assets with `--suite app.patcheddit.fixture.BoostMoreCommentsDeviceTest`
+and `--source test/device/BoostMoreCommentsDeviceTest.java --source test/device/ArchivedCommentThread.java`.
+It completes two expansions whose positions have shifted and verifies that a result
+from before a refresh does not modify the new list.
 
 `BaconReaderSyncCommentVideoDeviceTest` exercises the native player handoff
 with **Fix comment video links** applied. Pass `--arg stock=baconreader` for a
@@ -259,6 +281,11 @@ native GIF decoding without requiring **Fix Reddit media link handling**.
 With **Inline media** applied, include `--source test/device/RelayInlineMediaDeviceTest.java`
 and pass `--arg inline=true` (without `stock=gallery` or `stock=gallery-pro`)
 to check preview sizing, comment taps, and scroll anchoring.
+
+With **Universal content filtering** applied to Relay Free or Pro, run
+`--suite app.patcheddit.fixture.RelayMoreCommentsDeviceTest` with
+`--source test/device/RelayMoreCommentsDeviceTest.java`. It exercises the native load-more
+result constructor and checks that matching branches still collapse.
 
 ## Joey ad-banner device test
 

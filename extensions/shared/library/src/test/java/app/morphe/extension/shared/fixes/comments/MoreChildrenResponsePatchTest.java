@@ -11,9 +11,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import okhttp3.FormBody;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -22,7 +24,9 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import static app.morphe.extension.shared.requests.RedditRouteFixture.included;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class MoreChildrenResponsePatchTest {
@@ -75,6 +79,24 @@ public class MoreChildrenResponsePatchTest {
             assertEquals(3, things.length());
         }
         assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void emitsLateParentsBeforeChildrenAndKeepsSubtreesTogether() throws Exception {
+        List<Request> requests = new ArrayList<>();
+        JSONObject child = comment("child", "parent", comment("leaf", "child"), more("child", "pending"));
+        JSONObject parent = comment("parent", "outside", comment("child", "parent"));
+        OkHttpClient client = client(requests, listing(child), listing(), listing(comment("sibling", "outside")),
+                listing(parent));
+
+        try (Response response = client.newCall(request("child,sibling,parent")).execute()) {
+            JSONArray result = things(response);
+            List<String> ids = new ArrayList<>();
+            for (int i = 0; i < result.length(); i++) {
+                ids.add(result.getJSONObject(i).getJSONObject("data").getString("id"));
+            }
+            assertEquals(List.of("sibling", "parent", "child", "leaf", "more_child"), ids);
+        }
     }
 
     @Test
@@ -269,49 +291,119 @@ public class MoreChildrenResponsePatchTest {
     }
 
     @Test
-    public void defersChildrenBeyondTheRequestBudgetToAContinuationPlaceholder() throws Exception {
+    public void keepsTransientErrorContinuationsOnTheirOwnBranches() throws Exception {
         List<Request> requests = new ArrayList<>();
         List<String> ids = new ArrayList<>();
         for (int i = 0; i < 25; i++) ids.add("c" + i);
-        OkHttpClient client = pathClient(requests, (current, id) -> response(current, 200,
-                listing(id.equals("parent") ? comment("parent", "ancestor") : comment(id, "parent"))));
+        int loaded = 19;
+        List<String> leftIds = ids.subList(loaded, loaded + 2);
+        List<String> rightIds = ids.subList(loaded + 2, ids.size());
+        JSONObject left = more("left", leftIds.toArray(new String[0]));
+        left.getJSONObject("data").put("depth", 2);
+        JSONObject right = more("right", rightIds.toArray(new String[0]));
+        right.getJSONObject("data").put("depth", 4);
+        String bulk = listing(comment("parent", "ancestor", comment("left", "parent", left),
+                comment("other", "parent", comment("inner", "other", comment("right", "inner", right)))));
+        OkHttpClient client = pathClient(requests, (current, id) -> {
+            if (leftIds.contains(id) || rightIds.contains(id)) return response(current, 503, "{}");
+            return response(current, 200, id.equals("parent") ? bulk : listing(comment(id, "parent")));
+        });
 
         try (Response response = client.newCall(request(String.join(",", ids))).execute()) {
-            JSONArray things = new JSONObject(response.body().string())
-                    .getJSONObject("json").getJSONObject("data").getJSONArray("things");
-            int loaded = MoreChildrenResponsePatch.MAX_UPSTREAM_REQUESTS - 1;
-            assertEquals(loaded + 1, things.length());
-            JSONObject more = things.getJSONObject(loaded);
-            assertEquals("more", more.getString("kind"));
-            JSONObject moreData = more.getJSONObject("data");
-            assertEquals("t1_parent", moreData.getString("parent_id"));
-            assertEquals(ids.size() - loaded, moreData.getInt("count"));
-            assertEquals(ids.get(loaded), moreData.getJSONArray("children").getString(0));
-            assertEquals("t1_" + ids.get(loaded), moreData.getString("name"));
+            JSONArray things = things(response);
+            assertEquals(loaded + 2, things.length());
+            assertContinuation(things.getJSONObject(loaded), "t1_left", 2, leftIds);
+            assertContinuation(things.getJSONObject(loaded + 1), "t1_right", 4, rightIds);
         }
-        assertEquals(MoreChildrenResponsePatch.MAX_UPSTREAM_REQUESTS, requests.size());
+        assertEquals(ids.size() + 1, requests.size());
     }
 
     @Test
-    public void defersChildrenAfterServerErrorsInsteadOfFailingTheExpansion() throws Exception {
+    public void defersTransientErrorUnderTheParentFromTheOriginalListing() throws Exception {
         List<Request> requests = new ArrayList<>();
-        OkHttpClient client = pathClient(requests, (current, id) ->
-                id.equals("parent") || id.equals("second")
-                        ? response(current, 500, "{}")
-                        : response(current, 200, listing(comment(id, "parent"))));
-
-        try (Response response = client.newCall(request("first,second,third")).execute()) {
-            assertEquals(200, response.code());
-            JSONArray things = new JSONObject(response.body().string())
-                    .getJSONObject("json").getJSONObject("data").getJSONArray("things");
-            assertEquals(3, things.length());
-            assertEquals("first", things.getJSONObject(0).getJSONObject("data").getString("id"));
-            assertEquals("third", things.getJSONObject(1).getJSONObject("data").getString("id"));
-            JSONObject moreData = things.getJSONObject(2).getJSONObject("data");
-            assertEquals("second", moreData.getJSONArray("children").getString(0));
-            assertEquals(1, moreData.getJSONArray("children").length());
+        JSONObject second = more("other", "second");
+        second.getJSONObject("data").put("depth", 6);
+        String original = listing(comment("other", "ancestor", second));
+        OkHttpClient client = pathClient(requests, (current, id) -> {
+            if (id.equals("posttransient")) return response(current, 200, original);
+            if (id.equals("parent") || id.equals("second")) return response(current, 500, "{}");
+            return response(current, 200, listing(comment(id, "parent")));
+        });
+        Request initial = new Request.Builder().url("https://oauth.reddit.com/comments/posttransient.json").build();
+        try (Response response = client.newCall(initial).execute()) {
+            assertEquals(original, response.body().string());
         }
-        assertEquals(4, requests.size());
+
+        try (Response response = client.newCall(request("posttransient", "first,second,third")).execute()) {
+            JSONArray result = things(response);
+            assertEquals(3, result.length());
+            assertContinuation(result.getJSONObject(2), "t1_other", 6, List.of("second"));
+        }
+        assertEquals(5, requests.size());
+    }
+
+    @Test
+    public void mergesPendingIdsWithThePlaceholderAlreadyInTheirBranch() throws Exception {
+        List<Request> requests = new ArrayList<>();
+        JSONObject first = comment("parent", "outside", comment("loaded", "parent"),
+                more("parent", "loaded", "pending"));
+        JSONObject second = more("parent", "deferred");
+        String bulk = listing(comment("outside", "ancestor", comment("parent", "outside", second)));
+        OkHttpClient client = pathClient(requests, (current, id) -> {
+            if (id.equals("deferred")) return response(current, 503, "{\"unavailable\":true}");
+            if (id.equals("outside")) return response(current, 200, bulk);
+            return response(current, 200, listing(id.equals("parent") ? first : comment(id, "outside")));
+        });
+        try (Response response = client.newCall(request("parent,deferred,sibling")).execute()) {
+            JSONArray result = things(response);
+            assertEquals(4, result.length());
+            JSONObject placeholder = result.getJSONObject(2);
+            assertEquals("more", placeholder.getString("kind"));
+            JSONObject data = placeholder.getJSONObject("data");
+            assertEquals("t1_parent", data.getString("parent_id"));
+            assertEquals(new JSONArray(List.of("pending", "deferred")).toString(), data.getJSONArray("children").toString());
+            assertEquals("sibling", result.getJSONObject(3).getJSONObject("data").getString("id"));
+        }
+    }
+
+    @Test
+    public void loadsMoreThanTwentyCommentsEvenWithoutTheOriginalListing() throws Exception {
+        List<Request> requests = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 25; i++) ids.add("unknown" + i);
+        OkHttpClient client = pathClient(requests, (current, id) -> response(current, 200,
+                listing(id.equals("parent") ? comment("parent", "ancestor") : comment(id, "parent"))));
+        try (Response response = client.newCall(request("postunknown", String.join(",", ids))).execute()) {
+            JSONArray result = things(response);
+            assertEquals(ids.size(), result.length());
+            for (int i = 0; i < ids.size(); i++) {
+                assertEquals(ids.get(i), result.getJSONObject(i).getJSONObject("data").getString("id"));
+            }
+        }
+        assertEquals(ids.size() + 1, requests.size());
+    }
+
+    @Test
+    public void doesNotPromoteAReplyWhenItsRequestedParentCouldNotBeLoaded() throws Exception {
+        List<Request> requests = new ArrayList<>();
+        String original = listing(more("ancestor", "unavailableparent"));
+        OkHttpClient client = pathClient(requests, (current, id) -> {
+            if (id.equals("postmissingparent")) return response(current, 200, original);
+            if (id.equals("unavailableparent")) return response(current, 503, "{}");
+            return response(current, 200, listing(comment(id, "unavailableparent")));
+        });
+        Request initial = new Request.Builder()
+                .url("https://oauth.reddit.com/comments/postmissingparent.json").build();
+        try (Response response = client.newCall(initial).execute()) {
+            assertEquals(200, response.code());
+        }
+
+        IOException error = assertThrows(IOException.class, () -> {
+            try (Response ignored = client.newCall(request("postmissingparent", "reply,unavailableparent")).execute()) {
+                // This reply cannot be rendered at the root of the expansion.
+            }
+        });
+        assertTrue(error.getMessage().contains("Missing requested Reddit parent t1_unavailableparent"));
     }
 
     @Test
@@ -332,9 +424,9 @@ public class MoreChildrenResponsePatchTest {
     }
 
     private static OkHttpClient pathClient(List<Request> requests, PathResponder responder) {
-        MoreChildrenResponsePatch shim = new MoreChildrenResponsePatch();
         return new OkHttpClient.Builder()
-                .addInterceptor(chain -> shim.shimResponse(chain, chain.request()))
+                .addInterceptor(included(new RedditInfoResponsePatch()))
+                .addInterceptor(included(new MoreChildrenResponsePatch()))
                 .addInterceptor(chain -> {
                     Request current = chain.request();
                     requests.add(current);
@@ -359,12 +451,33 @@ public class MoreChildrenResponsePatchTest {
     }
 
     private static Request request(String children) {
+        return request("post", children);
+    }
+
+    private static Request request(String postId, String children) {
         return new Request.Builder()
                 .url("https://oauth.reddit.com/api/morechildren")
                 .header("Authorization", "Bearer fixture")
                 .post(new FormBody.Builder()
-                        .add("link_id", "t3_post").add("children", children).add("sort", "new").build())
+                        .add("link_id", "t3_" + postId).add("children", children).add("sort", "new").build())
                 .build();
+    }
+
+    private static JSONArray things(Response response) throws Exception {
+        assertEquals(200, response.code());
+        return new JSONObject(response.body().string())
+                .getJSONObject("json").getJSONObject("data").getJSONArray("things");
+    }
+
+    private static void assertContinuation(JSONObject thing, String parent, int depth, List<String> ids) throws JSONException {
+        assertEquals("more", thing.getString("kind"));
+        JSONObject data = thing.getJSONObject("data");
+        assertEquals(parent, data.getString("parent_id"));
+        assertEquals(depth, data.getInt("depth"));
+        assertEquals(ids.size(), data.getInt("count"));
+        assertEquals(ids.get(0), data.getString("id"));
+        assertEquals("t1_" + ids.get(0), data.getString("name"));
+        assertEquals(new JSONArray(ids).toString(), data.getJSONArray("children").toString());
     }
 
     private static Response response(Request request, int code, String json) {

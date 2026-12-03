@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.debug.ExceptionHook;
 import app.morphe.extension.shared.fixes.slink.SafeRedirects;
+import app.morphe.extension.shared.requests.RedditNetworkThrottle;
 import app.morphe.extension.shared.settings.MatureContentLock;
 import app.morphe.extension.shared.settings.PatchSettings;
 
@@ -91,6 +92,13 @@ public final class RandomSubreddit {
     }
 
     private static String fetchNative(URI uri, String authorization, String agent, int timeoutMs) throws IOException {
+        try (RedditNetworkThrottle.Permit ignored = RedditNetworkThrottle.acquire(uri)) {
+            return fetchNativeResponse(uri, authorization, agent, timeoutMs);
+        }
+    }
+
+    private static String fetchNativeResponse(URI uri, String authorization, String agent, int timeoutMs)
+            throws IOException {
         HttpURLConnection connection = SafeRedirects.openConnection(uri);
         try {
             connection.setInstanceFollowRedirects(false);

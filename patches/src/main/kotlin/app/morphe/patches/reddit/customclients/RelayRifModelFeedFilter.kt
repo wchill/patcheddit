@@ -141,9 +141,12 @@ internal val relayModelFeedFilterPatch = patch(default = false) {
         val moreResults = "Lreddit/news/data/DataMoreResults;"
         val resultRows = classDefBy(moreResults).fields.single { it.type == ARRAY_LIST }
         val heightTask = mutableClassDefBy("Lreddit/news/WebAndCommentsFragment\$ComputeHeightTask;")
+        val heightFragment = heightTask.fields.single { it.type == RELAY_FRAGMENT }
         val constructor = heightTask.method("<init>", "V", RELAY_FRAGMENT, moreResults, "I")
         val complete = constructor.implementation!!.instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
+        // Relay saves the fragment before reusing p1 to initialize its height counter.
         constructor.addInstructions(complete, """
+            iget-object p1, p0, $heightFragment
             iget-object p2, p2, $resultRows
             invoke-virtual {p1, p2}, $collapse
         """.trimIndent())

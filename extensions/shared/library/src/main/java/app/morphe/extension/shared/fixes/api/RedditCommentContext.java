@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
 
 final class RedditCommentContext {
@@ -52,7 +53,8 @@ final class RedditCommentContext {
             JSONObject object = (JSONObject) value;
             JSONObject data = object.optJSONObject("data");
             String childPostId = fallbackPostId;
-            if ("t1".equals(object.optString("kind")) && data != null) {
+            String kind = object.optString("kind");
+            if ("t1".equals(kind) && data != null) {
                 String id = idFromFullname(data.optString("name"), "t1_");
                 if (id == null) id = validId(data.optString("id"));
                 String postId = idFromFullname(data.optString("link_id"), "t3_");
@@ -64,6 +66,9 @@ final class RedditCommentContext {
                     remember("t1_" + id, postId);
                     childPostId = postId;
                 }
+            }
+            if ("more".equals(kind) && data != null && childPostId != null) {
+                MoreChildrenResponsePatch.rememberPlaceholder(childPostId, data);
             }
             Iterator<String> keys = object.keys();
             while (keys.hasNext()) index(object.opt(keys.next()), childPostId);

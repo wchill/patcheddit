@@ -13,6 +13,7 @@ import java.net.URI;
 import java.util.concurrent.TimeUnit;
 
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
+import app.morphe.extension.shared.requests.RedditThrottlingInterceptor;
 import okhttp3.Authenticator;
 import okhttp3.CookieJar;
 import okhttp3.OkHttpClient;
@@ -29,6 +30,7 @@ public final class RandomSubredditInterceptor extends RedditRouteResponseShim {
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .retryOnConnectionFailure(false)
+                .addNetworkInterceptor(new RedditThrottlingInterceptor())
                 .build();
     }
 

@@ -3,6 +3,7 @@
 
 -keep,allowrepackage class com.google.common.util.concurrent.RateLimiter {
     public static com.google.common.util.concurrent.RateLimiter create(double);
+    public static com.google.common.util.concurrent.RateLimiter create(double, long, java.util.concurrent.TimeUnit);
     public double acquire();
     public boolean tryAcquire(int, long, java.util.concurrent.TimeUnit);
 }

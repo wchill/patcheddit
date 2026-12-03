@@ -19,6 +19,8 @@ import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
+import app.morphe.patches.reddit.customclients.copyPrivateMethod
+import app.morphe.patches.reddit.customclients.currentMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -52,9 +54,10 @@ internal val infinityLookupTransportPatch = patch(default = false) {
     compatibleWith(*AppCompatibility.Infinity)
     dependsOn(ExtensionPatches.Infinity)
     execute {
-        val chainMethod = Fingerprint(strings = listOf(
-            " must call proceed() exactly once", " must retain the same host and port",
-        )).method
+        val chainMethod = Fingerprint(
+            strings = listOf(" must call proceed() exactly once", " must retain the same host and port"),
+            custom = { _, owner -> !owner.type.startsWith("Lapp/morphe/extension/") },
+        ).method
         // The Random patch may already have wrapped proceed, moving its strings to a private copy.
         val proceed = classDefBy(chainMethod.definingClass).methods.single {
             AccessFlags.PUBLIC.isSet(it.accessFlags) && it.parameterTypes == chainMethod.parameterTypes &&
@@ -62,6 +65,50 @@ internal val infinityLookupTransportPatch = patch(default = false) {
         }
         val request = proceed.parameterTypes.single().toString()
         val response = proceed.returnType
+        val chain = classDefBy(proceed.definingClass)
+        val callServer = Fingerprint(returnType = response, strings = listOf(" had non-zero Content-Length: "),
+            custom = { method, _ -> method.parameterTypes.singleOrNull()?.toString() in chain.interfaces + chain.type },
+        ).method
+        val responseRead = Fingerprint(returnType = "J", strings = listOf(" bytes but received "),
+            custom = { _, owner -> !owner.type.startsWith("Lapp/morphe/extension/") },
+        ).method
+        val ioException = "Ljava/io/IOException;"
+        val sourceComplete = responseRead.implementation!!.instructions
+            .mapNotNull { it.getReference<MethodReference>() }.distinct()
+            .single { it.definingClass == responseRead.definingClass && it.parameterTypes == listOf(ioException) &&
+                it.returnType == ioException }
+        val exchangeComplete = classDefBy(sourceComplete.definingClass).methods.single {
+            it.name == sourceComplete.name && it.parameterTypes == sourceComplete.parameterTypes
+        }.implementation!!.instructions
+            .mapNotNull { it.getReference<MethodReference>() }
+            .single { it.returnType == ioException && it.parameterTypes.takeLast(3) == listOf("Z", "Z", ioException) }
+        val exchangeType = exchangeComplete.definingClass
+        val callDoneSignature = classDefBy(exchangeType).methods.single {
+            it.name == exchangeComplete.name && it.parameterTypes == exchangeComplete.parameterTypes
+        }.implementation!!.instructions.mapNotNull { it.getReference<MethodReference>() }
+            .single { it.parameterTypes == listOf(exchangeType, "Z", "Z", ioException) && it.returnType == ioException }
+        val realCall = mutableClassDefBy(callDoneSignature.definingClass)
+        val cancelField = realCall.methods.single { it.name == "cancel" && it.parameterTypes.isEmpty() }
+            .implementation!!.instructions.filter { it.opcode == Opcode.IPUT_BOOLEAN }
+            .mapNotNull { it.getReference<FieldReference>() }.single()
+        val cancellationGetter = realCall.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() && method.returnType == "Z" &&
+                method.implementation?.instructions?.let { code ->
+                    code.size == 2 && code.first().getReference<FieldReference>()?.toString() == cancelField.toString()
+                } == true && AccessFlags.PUBLIC.isSet(method.accessFlags)
+        } ?: ImmutableMethod(realCall.type, "patchedditIsCanceled", emptyList(), "Z",
+            AccessFlags.PUBLIC.value, null, null, MutableMethodImplementation(1)).toMutable().apply {
+            addInstructions(0, "iget-boolean p0, p0, $cancelField\nreturn p0")
+            realCall.methods.add(this)
+        }
+        currentMethod(realCall, classDefBy(realCall.type).methods.single {
+            it.name == callDoneSignature.name && it.parameterTypes == callDoneSignature.parameterTypes
+        }).addInstructions(0, """
+            if-eqz p3, :response_open
+            invoke-static/range {p1 .. p1}, $HOOK->finishExchange($OBJECT)V
+            :response_open
+            nop
+        """.trimIndent())
         val requestType = classDefBy(request)
         val requestConstructor = requestType.methods.single {
             it.name == "<init>" && it.parameterTypes.size == 5 &&
@@ -207,6 +254,12 @@ internal val infinityLookupTransportPatch = patch(default = false) {
             move-result-object p0
             return-object p0
         """)
+        bind("canceled", 0, """
+            check-cast p0, ${realCall.type}
+            invoke-virtual {p0}, ${realCall.type}->${cancellationGetter.name}()Z
+            move-result p0
+            return p0
+        """)
         readObject("requestMethod", verb, STRING)
         bind("requestReferer", 1, """
             check-cast p0, $request
@@ -323,6 +376,41 @@ internal val infinityLookupTransportPatch = patch(default = false) {
             move-result-object p0
             return-object p0
         """)
+
+        // CallServer runs once per actual exchange, including retries and redirects.
+        val owner = mutableClassDefBy(callServer.definingClass)
+        val method = currentMethod(owner, callServer)
+        val native = copyPrivateMethod(owner, method, "patchedditCallServer")
+        val requestField = chain.fields.single { it.type == request }
+        val exchangeField = chain.fields.single { it.type == exchangeType }
+        val callField = chain.fields.single { it.type == realCall.type }
+        val wrapper = ImmutableMethod(owner.type, method.name, method.parameters, response, method.accessFlags,
+            method.annotations, method.hiddenApiRestrictions, MutableMethodImplementation(6)).toMutable().apply {
+            addInstructions(0, """
+                move-object v2, p1
+                check-cast v2, ${chain.type}
+                iget-object v0, v2, $exchangeField
+                iget-object v1, v2, $requestField
+                iget-object v2, v2, $callField
+                invoke-static {v0, v1, v2}, $HOOK->startExchange($OBJECT$OBJECT$OBJECT)V
+                :network_start
+                invoke-direct {p0, p1}, $native
+                move-result-object v1
+                iget v2, v1, $status
+                const/16 v3, 0x65
+                if-ne v2, v3, :handled
+                invoke-static {v0}, $HOOK->finishExchange($OBJECT)V
+                :handled
+                return-object v1
+                :network_failure
+                move-exception v1
+                invoke-static {v0}, $HOOK->finishExchange($OBJECT)V
+                throw v1
+                .catchall {:network_start .. :network_failure} :network_failure
+            """.trimIndent())
+        }
+        owner.methods.remove(method)
+        owner.methods.add(wrapper)
 
         // Hook the initial, application-level proceed call, not the recursive network chain.
         val entry = Fingerprint(returnType = response, parameters = emptyList(),

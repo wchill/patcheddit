@@ -361,7 +361,7 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
         try (ResponseBody peek = response.peekBody(MAX_CONTEXT_BYTES + 1)) {
             if (peek.contentLength() > MAX_CONTEXT_BYTES) return;
             String text = peek.string();
-            if (!text.contains("\"t1\"")) return;
+            if (!text.contains("\"t1\"") && !text.contains("\"more\"")) return;
             String postId = RedditCommentContext.postFromPath(request.url().encodedPath());
             if (postId == null) {
                 postId = RedditCommentContext.idFromFullname(

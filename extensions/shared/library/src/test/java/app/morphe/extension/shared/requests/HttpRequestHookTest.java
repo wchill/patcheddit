@@ -10,7 +10,14 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import app.morphe.extension.shared.fixes.feed.FeedMetadataInterceptor;
@@ -27,6 +34,8 @@ import okhttp3.ResponseBody;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class HttpRequestHookTest {
     private static final MediaType TEXT = MediaType.get("text/plain");
@@ -39,13 +48,66 @@ public class HttpRequestHookTest {
         TestHook.installInterceptor(builder);
         assertEquals(0, builder.interceptors().stream().filter(FeedMetadataInterceptor.class::isInstance).count());
         assertEquals(2, builder.interceptors().size());
-        assertEquals(1, builder.networkInterceptors().size());
+        assertEquals(2, builder.networkInterceptors().size());
+        assertEquals(1, builder.networkInterceptors().stream().filter(RedditThrottlingInterceptor.class::isInstance).count());
 
         OkHttpClient.Builder clone = builder.build().newBuilder();
         TestHook.installInterceptor(clone);
         assertEquals(0, clone.interceptors().stream().filter(FeedMetadataInterceptor.class::isInstance).count());
         assertEquals(2, clone.interceptors().size());
-        assertEquals(1, clone.networkInterceptors().size());
+        assertEquals(2, clone.networkInterceptors().size());
+    }
+
+    @Test
+    public void pacesRedditAcrossHostsWithoutStartingMoreThanTwentyInOneSecond() throws Exception {
+        RedditNetworkThrottle limiter = new RedditNetworkThrottle();
+        try (RedditNetworkThrottle.Permit ignored = limiter.enter("reddit.com", () -> false)) {
+            // An idle limiter should pace the next batch too.
+            Thread.sleep(200);
+        }
+        long first = 0;
+        long last = 0;
+        for (int i = 0; i <= 20; i++) {
+            try (RedditNetworkThrottle.Permit ignored =
+                         limiter.enter(i % 2 == 0 ? "oauth.reddit.com" : "www.reddit.com", () -> false)) {
+                last = System.nanoTime();
+                if (i == 0) first = last;
+            }
+        }
+        // Allow for the clock read just after the first permit was granted.
+        assertTrue(last - first >= TimeUnit.MILLISECONDS.toNanos(995));
+    }
+
+    @Test
+    public void holdsTheActiveLimitUntilTheBodyClosesAndDoesNotChargeOtherHosts() throws Exception {
+        RedditNetworkThrottle limiter = new RedditNetworkThrottle();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        List<RedditNetworkThrottle.Permit> active = new ArrayList<>();
+        try {
+            for (int i = 0; i < 20; i++) active.add(limiter.enter("reddit.com", () -> false));
+            limiter.enter("reddit.com.example.org", () -> true).close();
+            AtomicBoolean canceled = new AtomicBoolean();
+            CountDownLatch waiting = new CountDownLatch(1);
+            var pending = worker.submit(() -> assertThrows(IOException.class,
+                    () -> limiter.enter("oauth.reddit.com", () -> {
+                        waiting.countDown();
+                        return canceled.get();
+                    })));
+            assertTrue(waiting.await(1, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> pending.get(100, TimeUnit.MILLISECONDS));
+            canceled.set(true);
+            assertEquals("Canceled", pending.get(1, TimeUnit.SECONDS).getMessage());
+
+            var next = worker.submit(() -> limiter.enter("oauth.reddit.com", () -> false));
+            try (ResponseBody ignored = RedditThrottlingInterceptor.track(
+                    ResponseBody.create("reply", TEXT), active.get(0))) {
+                assertThrows(TimeoutException.class, () -> next.get(100, TimeUnit.MILLISECONDS));
+            }
+            next.get(1, TimeUnit.SECONDS).close();
+        } finally {
+            active.forEach(RedditNetworkThrottle.Permit::close);
+            worker.shutdownNow();
+        }
     }
 
     @Test
