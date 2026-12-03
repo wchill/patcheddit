@@ -1,3 +1,12 @@
+## [2.6.1-dev.1](https://github.com/wchill/patcheddit/compare/v2.6.0...v2.6.1-dev.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **boost:** Ensure child comments are attached to the correct parents ([407bf4f](https://github.com/wchill/patcheddit/commit/407bf4fe03318e74c0e18c7851438289e16ab45e))
+* **infinity:** Ensure child comments are attached to the correct parents ([c876803](https://github.com/wchill/patcheddit/commit/c876803e72ba058d1391113d8d761e560bbe60d7))
+* **relay:** Resolve NPE crash due to register use after delete ([58f04a8](https://github.com/wchill/patcheddit/commit/58f04a8babbc1f4443a7efe4c1b50ad2f68c20bc))
+
 # [2.6.0](https://github.com/wchill/patcheddit/compare/v2.5.1...v2.6.0) (2026-12-02)
 
 
