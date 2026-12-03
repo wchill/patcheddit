@@ -13,6 +13,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import app.morphe.patches.reddit.customclients.baconreader.api.apacheThrottlePatch as baconReaderThrottle
 import app.morphe.patches.reddit.customclients.baconreader.api.redditApiPatch as baconReaderApi
 import app.morphe.patches.reddit.customclients.baconreader.api.legacySpoofClientPatch as baconReaderLegacy
 import app.morphe.patches.reddit.customclients.baconreader.api.spoofClientPatch as baconReaderSpoof
@@ -28,6 +29,7 @@ import app.morphe.patches.reddit.customclients.boostforreddit.fix.apilookups.fix
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.feed.fixRAll as boostRAll
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.gallery.fixFailedGalleryImagesPatch as boostGallery
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.login.modifyLoginWebView as boostLogin
+import app.morphe.patches.reddit.customclients.boostforreddit.fix.morecomments.fixMoreCommentsPatch as boostComments
 import app.morphe.patches.reddit.customclients.boostforreddit.fix.slink.fixSlinksPatch as boostLinks
 import app.morphe.patches.reddit.customclients.infinity.api.redditApiPatch as infinityApi
 import app.morphe.patches.reddit.customclients.infinity.api.infinityApiLookups
@@ -90,9 +92,9 @@ class RedditApiPatchTest {
         val expected = mapOf(
             baconReaderApi to setOf(
                 baconReaderSpoof, baconReaderLogin, baconReaderLookups, baconReaderGallery, baconReaderComments,
-                baconReaderLinks, baconReaderRAllPatch,
+                baconReaderLinks, baconReaderRAllPatch, baconReaderThrottle,
             ),
-            boostApi to setOf(boostSpoof, boostLogin, boostLookups, boostGallery, boostRAll, boostLinks),
+            boostApi to setOf(boostSpoof, boostLogin, boostLookups, boostGallery, boostRAll, boostLinks, boostComments),
             infinityApi to setOf(
                 infinitySpoof, infinityLogin, infinityMoreComments, infinityApiLookups, infinityShareLinks, infinityGallery,
             ),
