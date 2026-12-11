@@ -24,6 +24,11 @@ import okhttp3.Interceptor;
 public final class OkHttpRequestHook extends BaseOkHttpRequestHook {
     private OkHttpRequestHook() {}
 
+    // RIF pins HTTP/1.1 and keeps two idle connections for the API, images and video together, so
+    // about one request in five pays for a new TCP and TLS handshake.
+    @Override
+    protected boolean useSharedTransport() { return true; }
+
     public static synchronized void init() {
         if (INSTANCE == null) INSTANCE = new OkHttpRequestHook();
     }
