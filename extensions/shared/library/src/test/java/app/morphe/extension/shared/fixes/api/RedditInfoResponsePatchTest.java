@@ -106,9 +106,10 @@ public class RedditInfoResponsePatchTest {
                 assertEquals(1, children(response).length());
             }
         }
-        assertEquals(4, requests.size());
+        // The second lookup skips the request Reddit has just been seen to block.
+        assertEquals(3, requests.size());
         assertEquals("/comments/post.json", requests.get(1).url().encodedPath());
-        assertEquals("/comments/post.json", requests.get(3).url().encodedPath());
+        assertEquals("/comments/post.json", requests.get(2).url().encodedPath());
     }
 
     @Test
