@@ -7,6 +7,7 @@
 package app.morphe.patches.reddit.customclients.redditisfun.api
 
 import app.morphe.patches.reddit.customclients.rifRAllPatch
+import app.morphe.patches.reddit.customclients.redditisfun.feed.loadNextPageEarlyPatch
 import app.morphe.patches.reddit.customclients.redditisfun.fix.apilookups.fixRedditApiLookups
 import app.morphe.patches.reddit.customclients.redditisfun.fix.crosspostvideo.fixCrosspostVideoPatch
 import app.morphe.patches.reddit.customclients.redditisfun.fix.gallery.fixFailedGalleryImagesPatch
@@ -29,6 +30,7 @@ val redditApiPatch = redditApiPatch(
     rifRAllPatch,
     fixCrosspostVideoPatch,
     prefetchVideoPatch,
+    loadNextPageEarlyPatch,
 )
 
 @Suppress("unused")
