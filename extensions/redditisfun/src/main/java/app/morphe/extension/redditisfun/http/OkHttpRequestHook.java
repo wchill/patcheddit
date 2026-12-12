@@ -12,6 +12,7 @@ import java.util.List;
 
 import app.morphe.extension.redditisfun.ImgurAlbumsPatch;
 import app.morphe.extension.redditisfun.RedgifsApiPatch;
+import app.morphe.extension.redditisfun.media.VideoPrefetch;
 import app.morphe.extension.shared.fixes.api.FailedGalleryMetadataPatch;
 import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
@@ -37,7 +38,8 @@ public final class OkHttpRequestHook extends BaseOkHttpRequestHook {
     protected List<Interceptor> getInterceptors() {
         return Arrays.asList(new EscapedUrlsPatch(), new FailedGalleryMetadataPatch(), new RedditInfoResponsePatch(),
                 new MoreChildrenResponsePatch(),
-                new ImgurAlbumsPatch(), new RedgifsApiPatch(), new RAllPatch(), new RandomSubredditInterceptor());
+                new ImgurAlbumsPatch(), new RedgifsApiPatch(), new RAllPatch(), new RandomSubredditInterceptor(),
+                new VideoPrefetch());
     }
 
     @Override
