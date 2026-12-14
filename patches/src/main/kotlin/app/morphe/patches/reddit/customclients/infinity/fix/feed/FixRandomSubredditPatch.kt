@@ -27,7 +27,10 @@ private const val MAP = "Ljava/util/Map;"
 val infinityRandomSubredditPatch = fixRandomSubredditPatch(ExtensionPatches.Infinity, AppCompatibility.Infinity) { setting ->
     execute {
         // Resolve R8's merged Request fields from its typed constructor, not from field names.
-        val chain = Fingerprint(strings = listOf(" must call proceed() exactly once", " must retain the same host and port"))
+        val chain = Fingerprint(
+            strings = listOf(" must call proceed() exactly once", " must retain the same host and port"),
+            custom = { _, owner -> !owner.type.startsWith("Lapp/morphe/extension/") },
+        )
         val proceed = chain.method
         val request = proceed.parameterTypes.single().toString()
         val proceedCode = checkNotNull(proceed.implementation).instructions.toList()

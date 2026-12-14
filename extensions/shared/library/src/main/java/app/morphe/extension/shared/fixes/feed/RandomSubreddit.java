@@ -209,7 +209,7 @@ public final class RandomSubreddit {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
                 try {
                     if (redditRand) {
-                        JSONObject reply = fetch(transport, REDDIT_RAND_API + adult, null, null, deadline);
+                        JSONObject reply = fetch(transport, REDDIT_RAND_API + (adult ? "1" : "0"), null, null, deadline);
                         URI path = SafeRedirects.location(URI.create(PUBLIC), reply.optString("url"));
                         if (!SafeRedirects.hasHost(path, "www.reddit.com", "reddit.com")) continue;
                         Matcher community = COMMUNITY.matcher(path.getRawPath());

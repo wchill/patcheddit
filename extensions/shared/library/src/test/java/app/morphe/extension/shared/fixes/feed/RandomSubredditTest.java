@@ -72,7 +72,7 @@ public class RandomSubredditTest {
             if (uri.getHost().equals("api.redditrand.com")) {
                 assertNull(token);
                 assertNull(agent);
-                assertEquals("nsfw=false", uri.getQuery());
+                assertEquals("nsfw=0", uri.getQuery());
                 return paths.size() == 1 ? "{\"url\":\"https://unrelated.example/r/Example/\"}"
                         : "{\"url\":\"/r/Example/\"}";
             }
@@ -82,6 +82,23 @@ public class RandomSubredditTest {
         assertEquals("https://oauth.reddit.com/r/Example/comments.json?limit=1", resolved.toString());
         assertEquals(List.of("api.redditrand.com/reddit-runner/rand", "api.redditrand.com/reddit-runner/rand",
                 "oauth.reddit.com/r/Example/about.json"), paths);
+    }
+
+    @Test
+    public void redditRandRequestsMatureCommunitiesWithTheNumericFlag() throws Exception {
+        URI original = URI.create("https://oauth.reddit.com/r/randnsfw/new.json");
+        URI resolved = resolver.rewrite(original, TOKEN, null, true, false, (uri, token, agent, timeout) -> {
+            if (uri.getHost().equals("api.redditrand.com")) {
+                assertEquals("nsfw=1", uri.getQuery());
+                assertNull(token);
+                assertNull(agent);
+                return "{\"url\":\"/r/FixtureMature/\"}";
+            }
+            assertEquals("/r/FixtureMature/about.json", uri.getPath());
+            assertEquals(TOKEN, token);
+            return new JSONObject(Map.of("data", community("FixtureMature", 500, true, "public"))).toString();
+        });
+        assertEquals("/r/FixtureMature/new.json", resolved.getPath());
     }
 
     @Test
