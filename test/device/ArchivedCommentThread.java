@@ -26,9 +26,55 @@ final class ArchivedCommentThread {
     final JSONArray initial;
 
     ArchivedCommentThread() throws Exception {
-        index(asset("thread.json"), false);
-        initial = asset("thread-limited.json");
+        this(asset("thread.json"), asset("thread-limited.json"));
+    }
+
+    private ArchivedCommentThread(JSONArray full, JSONArray limited) throws Exception {
+        index(full, false);
+        initial = limited;
         index(initial, true);
+    }
+
+    static ArchivedCommentThread synthetic() throws Exception {
+        JSONArray full = new JSONArray();
+        JSONArray limited = new JSONArray();
+        for (String parent : new String[]{EARLIER, LATER}) {
+            JSONArray children = new JSONArray();
+            JSONArray ids = new JSONArray();
+            int count = parent.equals(LATER) ? 25 : 1;
+            for (int i = 0; i < count; i++) {
+                String id = (parent.equals(LATER) ? "fixturelater" : "fixtureearlier") + i;
+                ids.put(id);
+                children.put(comment(id, "t1_" + parent, 1, new JSONArray()));
+            }
+            full.put(comment(parent, "t3_" + POST, 0, children));
+            JSONObject more = new JSONObject().put("kind", "more").put("data", new JSONObject()
+                    .put("id", ids.getString(0)).put("name", "t1_" + ids.getString(0))
+                    .put("parent_id", "t1_" + parent).put("depth", 1).put("children", ids).put("count", count));
+            limited.put(comment(parent, "t3_" + POST, 0, new JSONArray().put(more)));
+        }
+        JSONObject deep = comment(DEEP_PARENT, "t1_fixtureancestor27", 28,
+                new JSONArray().put(comment(DEEP_CHILD, "t1_" + DEEP_PARENT, 29, new JSONArray())));
+        for (int i = 27; i >= 0; i--) {
+            deep = comment("fixtureancestor" + i, i == 0 ? "t3_" + POST : "t1_fixtureancestor" + (i - 1),
+                    i, new JSONArray().put(deep));
+        }
+        full.put(deep);
+        limited.put(new JSONObject(deep.toString()));
+        return new ArchivedCommentThread(full, limited);
+    }
+
+    private static JSONObject comment(String id, String parent, int depth, JSONArray replies) throws Exception {
+        return new JSONObject().put("kind", "t1").put("data", new JSONObject()
+                .put("id", id).put("name", "t1_" + id).put("link_id", "t3_" + POST)
+                .put("parent_id", parent).put("depth", depth).put("body", "Owned fixture")
+                .put("author", "fixture").put("author_flair_text", JSONObject.NULL)
+                .put("subreddit", "fixture").put("is_submitter", false).put("distinguished", "")
+                .put("body_html", "<p>Owned fixture</p>").put("permalink", "/comments/" + POST + "/fixture/" + id)
+                .put("score", 1).put("likes", JSONObject.NULL).put("created_utc", 1)
+                .put("score_hidden", false).put("saved", false).put("send_replies", true)
+                .put("locked", false).put("can_mod_post", false).put("collapsed", false)
+                .put("replies", replies.length() == 0 ? "" : listing(replies)));
     }
 
     static JSONObject listing(JSONArray children) throws Exception {

@@ -201,6 +201,14 @@ Use `--arg stock=plus` or `--arg stock=patreon` for 8.4.0, `--arg stock=plus-835
 for Plus 8.3.5, or `--arg stock=legacy-plus` for Plus 8.1.4. The fixture exercises
 the native HTTP path with scripted Reddit replies.
 
+On Infinity+ 8.4.0, add `--arg synthetic=true` to verify native depth-29 comment
+models, an expansion of 25 replies, and continuations under separate parents
+without downloading archive assets.
+`InfinityNetworkThrottleDeviceTest` checks 35 real native HTTP exchanges through
+a loopback proxy and verifies that completed responses release every permit.
+Run it on a disposable Infinity+ 8.4.0 APK with cleartext traffic enabled in the
+fixture manifest; no Reddit account or external connection is used.
+
 To replay thread `1ya8t7g`, fetch the archive snapshots and pass both as assets:
 
 ```sh
