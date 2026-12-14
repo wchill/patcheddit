@@ -163,6 +163,32 @@ public class RedditInfoResponsePatchTest {
     }
 
     @Test
+    public void historyFocusedFallbackFindsRequestedPostsAndSkipsRedirectedUnavailableEntries() throws Exception {
+        OkHttpClient client = client(new RedditInfoResponsePatch(context, true), request -> {
+            String route = request.url().encodedPath();
+            if (!route.startsWith("/comments/")) return blocked(request);
+            if (route.equals("/comments/post0.json")) {
+                return response(request, 200, thread(post("unrelated")).toString());
+            }
+            if (route.equals("/comments/post1.json")) {
+                return response(request, 200, new JSONArray()
+                        .put(listing(post("unrelated"), post("post1"))).put(listing()).toString());
+            }
+            assertEquals("/comments/post2.json", route);
+            return response(request, 200, thread(post("post2")).toString());
+        });
+        try (Response response = client.newCall(request("/by_id/" + historyIds(0, 3))).execute()) {
+            JSONObject data = new JSONObject(response.body().string()).getJSONObject("data");
+            JSONArray result = data.getJSONArray("children");
+            assertEquals(2, result.length());
+            assertEquals("t3_post1", result.getJSONObject(0).getJSONObject("data").getString("name"));
+            assertEquals("t3_post2", result.getJSONObject(1).getJSONObject("data").getString("name"));
+            assertTrue(data.isNull("after"));
+        }
+        assertEquals(5, requests.size());
+    }
+
+    @Test
     public void historySkipsAnEmptyBatchAndStopsWhenThereAreNoMoreIds() throws Exception {
         OkHttpClient client = client(new RedditInfoResponsePatch(context, true), request ->
                 response(request, 200, (request.url().encodedPath().contains("t3_post10")

@@ -416,7 +416,8 @@ the renamed-package guards or token seeding in the History/share/random suites.
 The normal-package alternatives also include:
 
 * `BoostSafeApiDeviceTest`: owned JRAW client, bounded History fallback and native
-  scheduling, isolated share redirects; `--arg phase=public-read` instead makes a
+  scheduling, unavailable/redirected History entries, isolated share redirects;
+  `--arg phase=public-read` instead makes a
   read-only public listing request using the preserved native session, without
   exporting response bodies or authentication headers.
 * `BoostArchiveDeviceTest`: production Imgur/Reddit recovery on owned upstream

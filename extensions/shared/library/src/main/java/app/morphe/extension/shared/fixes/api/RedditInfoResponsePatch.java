@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import app.morphe.extension.shared.debug.ExceptionHook;
 import app.morphe.extension.shared.requests.RedditRequestParameters;
 import app.morphe.extension.shared.requests.RedditRouteResponseShim;
 import okhttp3.HttpUrl;
@@ -244,7 +245,7 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
                 ResponseBody body = response.body();
                 if (body == null) throw new IOException("Reddit lookup response has no body");
                 Object json = new JSONTokener(body.string()).nextValue();
-                JSONObject thing = lookup.thing(json);
+                JSONObject thing = lookup.thing(json, budget != null);
                 if (thing != null) {
                     context.index(thing, lookup.kind.equals("t5") ? null : lookup.id);
                     things.put(thing);
@@ -390,7 +391,7 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
             return "/comments/" + id + ".json";
         }
 
-        JSONObject thing(Object json) throws JSONException, IOException {
+        JSONObject thing(Object json, boolean history) throws JSONException, IOException {
             JSONObject thing;
             if (kind.equals("t5")) {
                 if (!(json instanceof JSONObject)) throw new JSONException("Expected community object");
@@ -405,6 +406,22 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
                 if (children.length() == 0) return null;
                 thing = children.getJSONObject(0);
                 String expected = kind + "_" + (kind.equals("t1") ? commentId : id);
+                if (history && kind.equals("t3")) {
+                    thing = null;
+                    for (int i = 0; i < children.length(); i++) {
+                        JSONObject candidate = children.getJSONObject(i);
+                        if (expected.equalsIgnoreCase(candidate.getJSONObject("data").getString("name"))) {
+                            thing = candidate;
+                            break;
+                        }
+                    }
+                    if (thing == null) {
+                        ExceptionHook.handleException(
+                                new IOException("Reddit returned a different post for a History lookup"),
+                                "Reddit History: skipped an unavailable entry");
+                        return null;
+                    }
+                }
                 if (!expected.equalsIgnoreCase(thing.getJSONObject("data").getString("name"))) {
                     throw new IOException("Reddit returned an unexpected lookup fullname");
                 }

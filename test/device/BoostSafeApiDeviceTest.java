@@ -101,7 +101,8 @@ public final class BoostSafeApiDeviceTest {
             routes.add(path);
             if (path.startsWith("/by_id/")) {
                 check(path.split(",").length == 10, "History did not keep bounded ten-ID pages");
-                if (!failureMode.get().isEmpty() && !failureMode.get().equals("missing")) {
+                if (!failureMode.get().isEmpty() && !failureMode.get().equals("missing")
+                        && !failureMode.get().equals("focused")) {
                     int code = failureMode.get().equals("json403") ? 403 : Integer.parseInt(failureMode.get());
                     return response(loader, request, code, "application/json",
                             "{\"error\":" + code + ",\"message\":\"Owned synthetic API failure\"}");
@@ -111,6 +112,8 @@ public final class BoostSafeApiDeviceTest {
             if (path.equals("/api/info.json")) {
                 String ids = (String) url.getClass().getMethod("queryParameter", String.class).invoke(url, "id");
                 batches.add(ids);
+                if (failureMode.get().equals("focused"))
+                    return response(loader, request, 403, "text/html", "blocked");
                 if (failureMode.get().equals("missing"))
                     return response(loader, request, 200, "application/json", listing(null));
                 if (batches.size() == 1) {
@@ -118,6 +121,17 @@ public final class BoostSafeApiDeviceTest {
                     check(release.await(10, TimeUnit.SECONDS), "Other requests waited for History");
                 }
                 return response(loader, request, 200, "application/json", listing(ids.split(",")[0].substring(3)));
+            }
+            if (failureMode.get().equals("focused") && path.startsWith("/comments/edgefocused")) {
+                if (!path.equals("/comments/edgefocused0.json") && !path.equals("/comments/edgefocused1.json"))
+                    return response(loader, request, 404, "application/json", "{\"error\":404}");
+                JSONObject posts = new JSONObject(listing("unrelated"));
+                if (path.equals("/comments/edgefocused1.json")) {
+                    posts.getJSONObject("data").getJSONArray("children").put(new JSONObject(listing("edgefocused1"))
+                            .getJSONObject("data").getJSONArray("children").getJSONObject(0));
+                }
+                return response(loader, request, 200, "application/json",
+                        new JSONArray().put(posts).put(new JSONObject(listing(null))).toString());
             }
             check(path.equals("/r/Android/hot") || path.equals("/r/all/top/.json"),
                     "Unexpected owned-client route");
@@ -200,6 +214,21 @@ public final class BoostSafeApiDeviceTest {
                         + " requests=" + (routes.size() - requestsBefore) + " rejected=" + rejected + "\n");
                 PatchedditInstrumentation.instance.sendStatus(0, outcome);
             }
+            failureMode.set("focused");
+            String[] focusedIds = IntStream.range(0, 20).mapToObj(index -> "t3_edgefocused" + index).toArray(String[]::new);
+            Object focused = loader.loadClass("net.dean.jraw.paginators.SpecificPaginator")
+                    .getConstructor(reddit, String[].class).newInstance(client, focusedIds);
+            Object focusedPage = paginator.getMethod("next").invoke(focused);
+            List<?> recovered = focusedPage instanceof List<?> ? (List<?>) focusedPage
+                    : (List<?>) focusedPage.getClass().getMethod("getChildren").invoke(focusedPage);
+            check(recovered.size() == 1, "History accepted an unrelated post or discarded its valid page");
+            check("t3_edgefocused1".equals(recovered.get(0).getClass().getMethod("getFullName").invoke(recovered.get(0))),
+                    "History returned a different post than the requested entry");
+            Object exhaustedPage = paginator.getMethod("next").invoke(focused);
+            List<?> exhausted = exhaustedPage instanceof List<?> ? (List<?>) exhaustedPage
+                    : (List<?>) exhaustedPage.getClass().getMethod("getChildren").invoke(exhaustedPage);
+            check(exhausted.isEmpty() && !(Boolean) paginator.getMethod("hasNext").invoke(focused),
+                    "History's unavailable trailing page did not terminate");
             failureMode.set("");
             verifyShareResolver(loader);
             if (showcase != null) {
