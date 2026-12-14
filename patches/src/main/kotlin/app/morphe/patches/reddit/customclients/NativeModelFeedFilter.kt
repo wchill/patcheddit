@@ -195,12 +195,20 @@ internal val baconModelFeedFilterPatch = patch(default = false) {
     }
 }
 
+internal val joeySubmissionFeedFingerprint = Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;", "Z", "Z", "Z", "Z", "Z", "Ljava/lang/String;"),
+    custom = { method, _ ->
+        method.implementation?.instructions?.count {
+            it.opcode == Opcode.CHECK_CAST &&
+                it.getReference<TypeReference>()?.type == "Lnet/dean/jraw/models/Submission;"
+        } == 1
+    },
+)
+
 internal val joeyModelFeedFilterPatch = patch(default = false) {
     execute {
-        val feed = Fingerprint(
-            definingClass = "Lw8/j;", name = "Z", returnType = "V",
-            parameters = listOf("Ljava/util/List;", "Z", "Z", "Z", "Z", "Z", "Ljava/lang/String;"),
-        ).method
+        val feed = joeySubmissionFeedFingerprint.method
         val postCast = feed.modelCast("Lnet/dean/jraw/models/Submission;")
         feed.skipFiltered(postCast + 1, feed.register(postCast), 10, HIDE_POST)
 

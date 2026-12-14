@@ -70,7 +70,7 @@ public final class JoeyAdsDeviceTest {
             Method buildBanner = method(base, "U1");
             Field inlineAds = field(loader.loadClass("ya.a"), "h0");
             boolean savedInlineAds = inlineAds.getBoolean(null);
-            int containerId = context.getResources().getIdentifier("ad_frameLayout", "id", "o.o.joey");
+            int containerId = context.getResources().getIdentifier("ad_frameLayout", "id", context.getPackageName());
             check(containerId != 0, "Missing native ad container ID");
             FrameLayout banner = activity.findViewById(containerId);
             check(banner != null, "Missing native ad container");

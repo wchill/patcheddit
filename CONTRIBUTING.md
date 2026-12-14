@@ -302,6 +302,8 @@ On a disposable, package-renamed Joey 2.1.6.5 APK with **Disable ads** applied,
 run `JoeyAdsDeviceTest` with `--suite app.patcheddit.fixture.JoeyAdsDeviceTest`
 and `--source test/device/JoeyAdsDeviceTest.java`. The fixture simulates the
 billing result after the grace period expires without changing the device clock.
+The APK-backed feed-fingerprint regression runs with
+`JOEY_APK=/path/to/Joey.apk ./gradlew :patches:test --tests '*JoeyFeedFilterTest'`.
 
 ## Settings theme device tests
 
