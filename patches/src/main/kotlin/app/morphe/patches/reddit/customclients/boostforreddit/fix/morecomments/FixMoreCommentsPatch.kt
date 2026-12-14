@@ -28,8 +28,9 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 
 private const val LOAD_MORE = "Lcom/rubenmayayo/reddit/models/reddit/LoadMoreModel;"
 private const val ARRAY_LIST = "Ljava/util/ArrayList;"
+private const val COLLECTION = "Ljava/util/Collection;"
 private const val OBJECT = "Ljava/lang/Object;"
-private const val REMOVE_ALL = "$ARRAY_LIST->removeAll(Ljava/util/Collection;)Z"
+private const val REMOVE_ALL = "$ARRAY_LIST->removeAll($COLLECTION)Z"
 
 internal val fixMoreCommentsPatch = patch(default = false) {
     compatibleWith(*AppCompatibility.Boost)
@@ -110,20 +111,35 @@ internal val fixMoreCommentsPatch = patch(default = false) {
         )
         result.replaceInstruction(oldIndex, "iget-object v${access.registerA}, v${access.registerB}, $placeholder")
 
-        // Exclude the replaced placeholder from deduplication: its continuation has the same ID.
-        val removeAllIndex = insert.implementation!!.instructions.indexOfFirst {
-            it.getReference<MethodReference>()?.toString() == REMOVE_ALL
+        val insertion = insert.implementation!!
+        val removeAllIndex = insertion.instructions.indices.single {
+            insertion.instructions[it].getReference<MethodReference>()?.toString() == REMOVE_ALL
         }
-        val duplicates = (insert.implementation!!.instructions[removeAllIndex] as FiveRegisterInstruction).registerD
-        insert.addInstructions(removeAllIndex, """
-            iget-object v0, p0, $rows
-            invoke-virtual {v0, p1}, $ARRAY_LIST->get(I)$OBJECT
-            move-result-object v0
-            instance-of v2, v0, $LOAD_MORE
-            if-eqz v2, :deduplicate
-            invoke-virtual {v$duplicates, v0}, Ljava/util/HashSet;->remove($OBJECT)Z
-            :deduplicate
-            nop
-        """.trimIndent())
+        val removeAll = insertion.instructions[removeAllIndex] as FiveRegisterInstruction
+        check(removeAll.opcode == Opcode.INVOKE_VIRTUAL && removeAll.registerCount == 2)
+        val removeDuplicates = "patchedditRemoveDuplicateReplies"
+        val parameters = listOf(ARRAY_LIST, COLLECTION, fragment.type, "I")
+        val receiver = insertion.registerCount - 3
+        // Keep the native loop and its register types intact; only replace its deduplication call.
+        fragment.methods.add(ImmutableMethod(
+            fragment.type, removeDuplicates, parameters.map { ImmutableMethodParameter(it, null, null) },
+            "Z", AccessFlags.PRIVATE.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(6),
+        ).toMutable().apply {
+            addInstructions(0, """
+                iget-object v0, p2, $rows
+                invoke-virtual {v0, p3}, $ARRAY_LIST->get(I)$OBJECT
+                move-result-object v0
+                instance-of v1, v0, $LOAD_MORE
+                if-eqz v1, :deduplicate
+                invoke-interface {p1, v0}, $COLLECTION->remove($OBJECT)Z
+                :deduplicate
+                invoke-virtual {p0, p1}, $REMOVE_ALL
+                move-result v0
+                return v0
+            """.trimIndent())
+        })
+        insert.replaceInstruction(removeAllIndex,
+            "invoke-static {v${removeAll.registerC}, v${removeAll.registerD}, v$receiver, v${receiver + 1}}, " +
+                "${fragment.type}->$removeDuplicates(${parameters.joinToString("")})Z")
     }
 }

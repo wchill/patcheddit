@@ -42,6 +42,7 @@ val autoLoadFilteredPagePatch = morpheBytecodePatch(
     compatibleWith(*AppCompatibility.Boost)
 
     execute {
+        installFilteredPageNativeHooks()
         setting.guardHook(FILTERED_PAGE_EXTENSION_DESCRIPTOR, "onPageFiltered")
         filteredNextPageSnackbarFingerprint.method.apply {
             // q1 also shows "Review filter". Only replace its Load next branch.
@@ -64,6 +65,7 @@ val autoLoadFilteredPagePatch = morpheBytecodePatch(
                     nop
                 """,
             )
+            installFilteredPageManualActionHook(this)
         }
     }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:key="morphe_category_updates"
+    android:title="@string/morphe_update_title">
+    <Preference
+        android:key="morphe_update_status"
+        android:title="@string/morphe_update_status"
+        android:selectable="false" />
+    <ListPreference
+        android:key="morphe_update_mode"
+        android:title="@string/morphe_update_mode"
+        android:dialogTitle="@string/morphe_update_mode"
+        android:defaultValue="notify" />
+    <Preference
+        android:key="morphe_update_check"
+        android:title="@string/morphe_update_check" />
+    <Preference
+        android:key="morphe_update_open"
+        android:title="@string/morphe_update_open"
+        android:summary="@string/morphe_update_open_summary"
+        android:enabled="false" />
+</PreferenceScreen>

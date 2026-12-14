@@ -50,7 +50,7 @@ public final class InlineMedia {
 
     private static boolean enabled() { return PatchSettings.isEnabled(KEY, true); }
 
-    public static boolean useNativePreview(boolean nativeEnabled) { return nativeEnabled && !enabled(); }
+    public static String useNativePreview(String nativeMode) { return enabled() ? "never" : nativeMode; }
 
     public static void hideClosingPost(Activity activity) {
         View decor = activity.getWindow().peekDecorView();
@@ -268,11 +268,12 @@ public final class InlineMedia {
                 return false;
             }
             boolean focused = body.hasWindowFocus();
+            boolean autoLoad = MediaNativeBindings.inlineMediaAutoLoad(body.getContext());
             for (MediaImage image : images) {
                 android.graphics.Rect visible = new android.graphics.Rect();
                 boolean shown = !closed && body.isShown() && image.getLocalVisibleRect(visible);
                 // The outgoing post can still draw after it loses focus.
-                if (focused && shown && !image.active && !image.failed) image.load();
+                if (focused && shown && !image.active && !image.failed && (autoLoad || image.requested)) image.load();
                 else if (!shown && image.active) image.clear();
             }
             return true;
@@ -298,7 +299,7 @@ public final class InlineMedia {
         final String image, link;
         private final RectF touchBounds = new RectF();
         private final Matrix mediaMatrix = new Matrix();
-        boolean active, failed;
+        boolean active, failed, requested;
         float aspect;
 
         MediaImage(Session session, TextView prefix, CharSequence fallback, String image, String link) {
@@ -308,7 +309,16 @@ public final class InlineMedia {
             setContentDescription("Inline image");
             int gap = Math.round(6 * getResources().getDisplayMetrics().density);
             setPadding(prefix.getPaddingLeft(), gap, prefix.getPaddingRight(), gap);
-            setOnClickListener(view -> MediaNativeBindings.openInlineUrl(prefix, link));
+            if (!MediaNativeBindings.inlineMediaAutoLoad(getContext())) showLoadButton();
+            setOnClickListener(view -> {
+                if (!active && !requested && !MediaNativeBindings.inlineMediaAutoLoad(getContext())) {
+                    requested = true;
+                    setContentDescription("Inline image");
+                    load();
+                } else {
+                    MediaNativeBindings.openInlineUrl(prefix, link);
+                }
+            });
             setOnLongClickListener(view -> {
                 showLinkMenu(getContext(), link, image);
                 return true;
@@ -318,6 +328,7 @@ public final class InlineMedia {
         private boolean isOverImage(MotionEvent event) {
             Drawable drawable = getDrawable();
             if (drawable == null) return false;
+            if (!active && !requested && !failed) return true;
             touchBounds.set(drawable.getBounds());
             getImageMatrix().mapRect(touchBounds);
             return touchBounds.contains(event.getX() - getPaddingLeft(), event.getY() - getPaddingTop());
@@ -401,6 +412,13 @@ public final class InlineMedia {
         void clear() {
             active = false;
             MediaNativeBindings.clearInlineImage(session.manager, getContext(), this);
+            if (!requested && !MediaNativeBindings.inlineMediaAutoLoad(getContext())) showLoadButton();
+        }
+
+        private void showLoadButton() {
+            setImageResource(android.R.drawable.ic_menu_gallery);
+            aspect = 0;
+            setContentDescription("Tap to load inline image");
         }
     }
 }

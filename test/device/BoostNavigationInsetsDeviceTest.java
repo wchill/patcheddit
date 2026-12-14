@@ -32,6 +32,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 public final class BoostNavigationInsetsDeviceTest {
+    private static boolean record;
     private static final String MAIN =
             "com.rubenmayayo.reddit.ui.submissions.subreddit.MainActivity";
     private static final String SUBREDDIT =
@@ -48,6 +49,7 @@ public final class BoostNavigationInsetsDeviceTest {
             "MORPHE_BOOST_COMMENTS_SYSTEM_BAR_SURFACE_V1";
 
     public static void run(Context context, Bundle arguments) throws Exception {
+        record = "true".equals(arguments.getString("record"));
         SharedPreferences preferences =
                 android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         Map<String, ?> previous = preferences.getAll();
@@ -72,7 +74,7 @@ public final class BoostNavigationInsetsDeviceTest {
         Activity activity = null;
         try {
             context.startActivity(new Intent().setClassName(context, MAIN)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             activity = monitor.waitForActivityWithTimeout(15000);
             check(activity != null, "Boost Home did not start");
             Activity home = activity;
@@ -89,7 +91,23 @@ public final class BoostNavigationInsetsDeviceTest {
                 if (navigation != null) break;
                 SystemClock.sleep(100);
             }
+            if (navigation == null) onMain(() -> {
+                View bar = home.findViewById(context.getResources().getIdentifier(
+                        "bottom_navigation_view", "id", context.getPackageName()));
+                Bundle diagnostic = new Bundle();
+                View decor = home.getWindow().getDecorView();
+                diagnostic.putString("stream", "NAV_READY: bar=" + (bar == null ? "missing" :
+                        bar.getClass().getName() + "; visibility=" + bar.getVisibility()
+                                + "; shown=" + bar.isShown() + "; height=" + bar.getHeight())
+                        + "; underlay=" + (decor.findViewWithTag(UNDERLAY) != null)
+                        + "; fallback=" + (decor.findViewWithTag(FALLBACK) != null) + "\n");
+                instrumentation.sendStatus(0, diagnostic);
+                return null;
+            });
             check(navigation != null, "Patched navigation and system-bar surfaces were not laid out");
+            View measuredBar = navigation;
+            onMain(() -> { verifySingleFeedClearance(home, measuredBar); return null; });
+            if (record) Thread.sleep(10000);
             View bar = navigation;
             onMain(() -> {
                 View decor = home.getWindow().getDecorView();
@@ -112,6 +130,7 @@ public final class BoostNavigationInsetsDeviceTest {
                 check(bar.getVisibility() == View.VISIBLE, "Navigation could not be re-enabled");
                 return null;
             });
+            if (record) Thread.sleep(1500);
 
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 for (boolean header : new boolean[]{false, true}) {
@@ -171,6 +190,11 @@ public final class BoostNavigationInsetsDeviceTest {
                 content.addView(list, new FrameLayout.LayoutParams(-1, -1));
                 return list;
             });
+            if (record) {
+                Class.forName("app.patcheddit.fixture.BoostNavigationRecordingDeviceTest")
+                        .getMethod("publicPattern", Activity.class).invoke(null, activity);
+                Thread.sleep(1500);
+            }
             for (int attempt = 0; attempt < 100 && !onMain(() -> scroll.getHeight() > 0); attempt++) {
                 SystemClock.sleep(50);
             }
@@ -192,7 +216,7 @@ public final class BoostNavigationInsetsDeviceTest {
                     check(scroll.getScrollY() == y, "Synthetic rows did not scroll");
                     Bitmap bitmap = Bitmap.createBitmap(decor.getWidth(), top + 1, Bitmap.Config.ARGB_8888);
                     try {
-                        decor.draw(new Canvas(bitmap));
+                        draw(decor, new Canvas(bitmap));
                         int x = bitmap.getWidth() / 2;
                         check(bitmap.getPixel(x, top) == (y == 0 ? Color.MAGENTA : Color.GREEN),
                                 "Test rows did not draw immediately below the status bar on " + name);
@@ -215,6 +239,7 @@ public final class BoostNavigationInsetsDeviceTest {
                 }
                 return null;
             });
+            if (record) Thread.sleep(1500);
         } finally {
             onMain(() -> { activity.finish(); return null; });
         }
@@ -255,7 +280,7 @@ public final class BoostNavigationInsetsDeviceTest {
         View decor = activity.getWindow().getDecorView();
         Bitmap window = Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888);
         try {
-            decor.draw(new Canvas(window));
+            draw(decor, new Canvas(window));
             int[] origin = new int[2], position = new int[2];
             decor.getLocationOnScreen(origin);
             bar.getLocationOnScreen(position);
@@ -263,6 +288,52 @@ public final class BoostNavigationInsetsDeviceTest {
                     bar.getWidth(), bar.getHeight() - bar.getPaddingBottom());
         } finally {
             window.recycle();
+        }
+    }
+
+    private static void verifySingleFeedClearance(Activity home, View navigation) throws Exception {
+        Class<?> recycler = home.getClassLoader().loadClass("androidx.recyclerview.widget.RecyclerView");
+        View list = largestRecycler(home.getWindow().getDecorView(), recycler);
+        check(list != null && list.getHeight() > 0, "Native Home listing viewport absent");
+        int[] item = new int[2], bar = new int[2];
+        list.getLocationOnScreen(item); navigation.getLocationOnScreen(bar);
+        int contentBottom = item[1] + list.getHeight() - list.getPaddingBottom();
+        int gap = bar[1] - contentBottom;
+        int tolerance = Math.round(24 * home.getResources().getDisplayMetrics().density);
+        Bundle geometry = new Bundle();
+        geometry.putString("stream", "NATIVE_FEED_CLEARANCE: paddingBottom=" + list.getPaddingBottom()
+                + "; navigationHeight=" + navigation.getHeight() + "; contentToNavigationGap=" + gap + "\n");
+        PatchedditInstrumentation.instance.sendStatus(0, geometry);
+        // An expanded native AppBar intentionally extends the scrolling child below
+        // the window until collapse. Its padding must still represent only one bar.
+        check(gap <= tolerance && list.getPaddingBottom() <= navigation.getHeight() + tolerance,
+                "Native listing has doubled bottom-navigation clearance");
+        check(list.getPaddingBottom() >= navigation.getHeight() - tolerance
+                        || item[1] + list.getHeight() <= bar[1] + tolerance,
+                "Native listing has no navigation clearance");
+    }
+
+    private static View largestRecycler(View root, Class<?> recycler) {
+        View result = recycler.isInstance(root) && root.getHeight() > 0 ? root : null;
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = largestRecycler(group.getChildAt(i), recycler);
+                if (child != null && (result == null
+                        || child.getWidth() * (long) child.getHeight() > result.getWidth() * (long) result.getHeight())) result = child;
+            }
+        }
+        return result;
+    }
+
+    private static void draw(View decor, Canvas canvas) {
+        try {
+            Class.forName("app.patcheddit.fixture.BoostNavigationRecordingDeviceTest")
+                    .getMethod("drawRaw", View.class, Canvas.class).invoke(null, decor, canvas);
+        } catch (ClassNotFoundException absent) {
+            decor.draw(canvas);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Recording draw hook failed", failure);
         }
     }
 

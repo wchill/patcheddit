@@ -16,6 +16,8 @@ private fun <T> boostApiStub(): T = throw UnsupportedOperationException("Compile
 abstract class ActionBarDrawerToggle protected constructor(stub: Unit) : androidx.drawerlayout.widget.DrawerLayout.DrawerListener {
 }
 
+abstract class GlideRequests protected constructor(stub: Unit) : com.bumptech.glide.RequestManager(stub)
+
 abstract class AccountStore protected constructor(stub: Unit) {
     companion object {
         @JvmStatic fun users(): List<com.rubenmayayo.reddit.aa.User> = boostApiStub()
@@ -186,7 +188,7 @@ interface MediaUploader {
 }
 
 interface MediaUploaderListener {
-    fun onFailure(p0: String?): Unit
+    fun onFailure(p0: Exception?, p1: String?): Unit
     fun onSuccess(p0: String?): Unit
     fun onImageUploaded(p0: com.rubenmayayo.reddit.models.imgur.ImageResponse.UploadedImage?): Unit
     fun onGalleryUploaded(p0: List<net.dean.jraw.managers.AccountManager.GalleryItem>?): Unit
@@ -307,8 +309,10 @@ open class SavedSearch protected constructor(stub: Unit) {
     @JvmField var period: String? = boostApiStub()
 }
 
+abstract class SavedSearchDatabase protected constructor(stub: Unit) : app.morphe.extension.boost.api.runtime.androidx.room.RoomDatabase(stub)
+
 abstract class SavedSearchDao protected constructor(stub: Unit) {
-    @JvmField val database: app.morphe.extension.boost.api.runtime.androidx.room.RoomDatabase = boostApiStub()
+    @JvmField val database: app.morphe.extension.boost.api.SavedSearchDatabase = boostApiStub()
     @JvmField val insertAdapter: app.morphe.extension.boost.api.SavedSearchInsertAdapter = boostApiStub()
     @JvmField val deleteAdapter: app.morphe.extension.boost.api.SavedSearchDeleteAdapter = boostApiStub()
     @JvmField val updateAdapter: app.morphe.extension.boost.api.SavedSearchUpdateAdapter = boostApiStub()

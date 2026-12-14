@@ -63,13 +63,23 @@ private fun MethodReference.matches(other: MethodReference) =
     name == other.name && returnType == other.returnType &&
         parameterTypes.map(CharSequence::toString) == other.parameterTypes.map(CharSequence::toString)
 
+internal fun boostInstructionReferences(definitions: Collection<ClassDef>): Set<Pair<Opcode, String>> =
+    definitions.asSequence().flatMap { it.methods.asSequence() }.flatMap { method ->
+        method.implementation?.instructions?.asSequence().orEmpty().mapNotNull { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference
+            if (reference is MethodReference || reference is FieldReference || reference is TypeReference) {
+                instruction.opcode to reference.toString()
+            } else null
+        }
+    }.toHashSet()
+
 internal fun verifyBoostLibraryReferences(
     definitions: Collection<ClassDef>,
     extensionTypes: Set<String>,
+    nativeReferences: Set<Pair<Opcode, String>>? = null,
 ) {
     val classes = definitions.associateBy { it.type }
     require(classes.size == definitions.size) { "Duplicate class definitions in patched Boost" }
-    val extension = definitions.filter { it.type in extensionTypes }
     val errors = linkedSetOf<String>()
     val frameworkInterfaces = mutableMapOf<String, ClassDef?>()
     val framework = listOf(
@@ -77,10 +87,30 @@ internal fun verifyBoostLibraryReferences(
         "Lorg/json/", "Lorg/xml/", "Lorg/xmlpull/", "Lorg/w3c/",
     )
     fun external(type: String) = framework.any(type::startsWith)
+    fun samePackage(first: String, second: String) =
+        first.substringBeforeLast('/', "") == second.substringBefore("->").substringBeforeLast('/', "")
+    fun fieldVisible(flags: Int, owner: String, caller: String): Boolean {
+        if (AccessFlags.PUBLIC.isSet(flags)) return true
+        if (AccessFlags.PRIVATE.isSet(flags)) return owner == caller
+        if (samePackage(owner, caller)) return true
+        if (!AccessFlags.PROTECTED.isSet(flags)) return false
+        var parent = classes[caller]?.superclass
+        val seen = mutableSetOf<String>()
+        while (parent != null && seen.add(parent)) {
+            if (parent == owner) return true
+            parent = classes[parent]?.superclass
+        }
+        return false
+    }
     fun checkType(type: String, caller: String) {
         val element = type.trimStart('[')
         if (element.startsWith('L') && element !in classes && !external(element)) {
             errors += "$caller references missing class $element"
+        }
+        classes[element]?.let {
+            if (!AccessFlags.PUBLIC.isSet(it.accessFlags) && !samePackage(element, caller)) {
+                errors += "$caller references inaccessible class $element"
+            }
         }
     }
     for (cls in definitions) {
@@ -117,8 +147,10 @@ internal fun verifyBoostLibraryReferences(
         "getClass", "toString", "equals", "hashCode", "clone", "finalize", "wait",
         "notify", "notifyAll", "<init>",
     )
-    for (cls in extension) {
-        cls.forEachReference(runtimeOnly = true) { reference ->
+    for (cls in definitions) {
+        val isExtension = cls.type in extensionTypes
+        if (!isExtension && nativeReferences == null) continue
+        if (isExtension) cls.forEachReference(runtimeOnly = true) { reference ->
             when (reference) {
                 is TypeReference -> checkType(reference.type, cls.type)
                 is MethodReference -> {
@@ -138,24 +170,35 @@ internal fun verifyBoostLibraryReferences(
                 }
                 is FieldReference -> {
                     if (external(reference.definingClass)) return@forEachReference
+                    var declaringOwner = reference.definingClass
                     val flags = resolve(reference.definingClass) { definition ->
                         definition.fields.firstOrNull {
                             it.name == reference.name && it.type == reference.type
-                        }?.accessFlags
+                        }?.also { declaringOwner = it.definingClass }?.accessFlags
                     }
                     if (flags == null) errors += "${cls.type} references missing field $reference"
+                    else if (flags >= 0 && !fieldVisible(flags, declaringOwner, cls.type)) {
+                        errors += "${cls.type} references inaccessible field $reference"
+                    }
                 }
             }
         }
-        cls.superclass?.let { checkType(it, cls.type) }
-        cls.interfaces.forEach { checkType(it, cls.type) }
-        cls.fields.forEach { checkType(it.type, "${cls.type}->${it.name}") }
+        if (isExtension) {
+            cls.superclass?.let { checkType(it, cls.type) }
+            cls.interfaces.forEach { checkType(it, cls.type) }
+            cls.fields.forEach { checkType(it.type, "${cls.type}->${it.name}") }
+        }
         for (method in cls.methods) {
             val caller = "${cls.type}->${method.name}"
-            method.parameterTypes.forEach { checkType(it.toString(), caller) }
-            checkType(method.returnType, caller)
+            if (isExtension) {
+                method.parameterTypes.forEach { checkType(it.toString(), caller) }
+                checkType(method.returnType, caller)
+            }
             for (instruction in method.implementation?.instructions?.toList().orEmpty()) {
                 val reference = (instruction as? ReferenceInstruction)?.reference ?: continue
+                // Native patches can introduce broken native-to-native references too.
+                // Existing stock references are outside the extension's compatibility contract.
+                if (!isExtension && (instruction.opcode to reference.toString()) in nativeReferences!!) continue
                 when (reference) {
                     is TypeReference -> checkType(reference.type, caller)
                     is MethodReference -> {
@@ -187,14 +230,18 @@ internal fun verifyBoostLibraryReferences(
                     is FieldReference -> {
                         checkType(reference.definingClass, caller)
                         if (reference.definingClass !in classes && external(reference.definingClass)) continue
+                        var declaringOwner = reference.definingClass
                         val flags = resolve(reference.definingClass) { definition ->
                             definition.fields.firstOrNull {
                                 it.name == reference.name && it.type == reference.type
-                            }?.accessFlags
+                            }?.also { declaringOwner = it.definingClass }?.accessFlags
                         }
                         if (flags == null) {
                             errors += "$caller references missing field $reference"
                         } else if (flags >= 0) {
+                            if (!fieldVisible(flags, declaringOwner, cls.type)) {
+                                errors += "$caller references inaccessible field $reference"
+                            }
                             val static = instruction.opcode.name.startsWith("sget", ignoreCase = true) ||
                                 instruction.opcode.name.startsWith("sput", ignoreCase = true)
                             if (AccessFlags.STATIC.isSet(flags) != static) {
@@ -205,7 +252,7 @@ internal fun verifyBoostLibraryReferences(
                 }
             }
         }
-        if (!AccessFlags.ABSTRACT.isSet(cls.accessFlags) && !AccessFlags.INTERFACE.isSet(cls.accessFlags)) {
+        if (isExtension && !AccessFlags.ABSTRACT.isSet(cls.accessFlags) && !AccessFlags.INTERFACE.isSet(cls.accessFlags)) {
             val pending = ArrayDeque(listOfNotNull(cls.superclass) + cls.interfaces)
             val seen = mutableSetOf<String>()
             while (pending.isNotEmpty()) {

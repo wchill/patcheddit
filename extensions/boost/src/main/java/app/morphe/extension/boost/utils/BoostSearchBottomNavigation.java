@@ -136,8 +136,6 @@ public final class BoostSearchBottomNavigation {
             "MORPHE_BOOST_NATIVE_LONGPRESS_CROSS_ACTIVITY_V1";
     private static final String PROFILE_LONG_PRESS_DIALOG_BRIDGE_MARKER =
             "MORPHE_BOOST_PROFILE_LONGPRESS_DIALOG_BRIDGE_V2";
-    private static final int PROFILE_SELECTOR_TITLE_RESOURCE_ID =
-            0x7f130116;
     private static final Object PROFILE_SELECTION_LOCK =
             new Object();
     private static volatile Integer PENDING_PROFILE_SELECTION_INDEX;
@@ -1829,7 +1827,7 @@ public final class BoostSearchBottomNavigation {
             final Dialog[] dialogHolder = new Dialog[1];
             dialogHolder[0] = BoostNativeNavigation.showProfileSelector(
                     activity,
-                    PROFILE_SELECTOR_TITLE_RESOURCE_ID,
+                    resourceId(activity, "dialog_users_list", "string"),
                     new BoostNativeNavigation.ProfileCallback() {
                         @Override
                         public void onAddAccount() {

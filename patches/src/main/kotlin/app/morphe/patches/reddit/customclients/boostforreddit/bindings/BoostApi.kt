@@ -67,18 +67,23 @@ internal object BoostApi {
         val body get() = field("body:Ljava/lang/String;")
         val bodyHtml get() = field("bodyHtml:Ljava/lang/String;")
         val commentModelDeserialize get() = method("commentModelDeserialize(Lnet/dean/jraw/models/Comment;)Lcom/rubenmayayo/reddit/models/reddit/CommentModel;")
+        val isCollapsedByReddit get() = method("isCollapsedByReddit()Z")
     }
     object CommentsFragment : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/comments/CommentsFragment;") {
         val expandCommentBranch get() = method("expandCommentBranch(I)Z")
+        val collapseCommentBranch get() = method("collapseCommentBranch(I)I")
+        val insertReplies get() = method("insertReplies(ILjava/util/ArrayList;)V")
+        val rows get() = field("rows:Ljava/util/ArrayList;")
     }
     object CommentViewModel : BoostTypeBinding("Lcom/rubenmayayo/reddit/models/reddit/CommentViewModel;") {
         val depth get() = field("depth:I")
         val isExpanded get() = field("isExpanded:Z")
         val isFullyCollapsed get() = field("isFullyCollapsed:Z")
         val isVisible get() = field("isVisible:Z")
+        val collapsedChildCount get() = field("collapsedChildCount:I")
     }
     object CommentViewHolder : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/adapters/CommentViewHolder;") {
-        val bind get() = method("bind(Lcom/rubenmayayo/reddit/models/reddit/CommentModel;ZZZLcom/bumptech/glide/RequestManager;)V")
+        val bind get() = method("bind(Lcom/rubenmayayo/reddit/models/reddit/CommentModel;ZZZLapp/morphe/extension/boost/api/GlideRequests;)V")
         val showMenu get() = method("showMenu(Landroid/view/View;Ljava/util/ArrayList;)V")
         val comment get() = field("comment:Lcom/rubenmayayo/reddit/models/reddit/CommentModel;")
         val commentTv get() = field("commentTv:Lcom/rubenmayayo/reddit/ui/customviews/TableTextView;")
@@ -155,6 +160,13 @@ internal object BoostApi {
         val responseCode get() = method("responseCode(Ljava/net/HttpURLConnection;)I")
         val stream get() = field("stream:Ljava/io/InputStream;")
     }
+    object InlineMediaUrlCache : BoostTypeBinding("Lapp/morphe/extension/boost/api/InlineMediaUrlCache;") {
+        val cachedUrl get() = method("cachedUrl(Ljava/lang/String;)Ljava/lang/String;")
+    }
+    object DefaultDataSourceFactory : BoostTypeBinding("Lcom/google/android/exoplayer2/upstream/DefaultDataSource\$Factory;") {}
+    object ProgressiveMediaSourceFactory : BoostTypeBinding("Lcom/google/android/exoplayer2/source/ProgressiveMediaSource\$Factory;") {
+        val createMediaSource get() = method("createMediaSource(Lcom/google/android/exoplayer2/MediaItem;)Lcom/google/android/exoplayer2/source/MediaSource;")
+    }
     object ImageActivity : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/activities/ImageActivity;") {
         val onCreate get() = method("onCreate(Landroid/os/Bundle;)V")
     }
@@ -209,6 +221,7 @@ internal object BoostApi {
         val construct get() = method("<init>()V")
         val iconResource get() = field("iconResource:I")
         val id get() = field("id:I")
+        val title get() = field("title:Ljava/lang/String;")
         val titleResource get() = field("titleResource:I")
     }
     object MessagesActivity : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/messages/MessagesActivity;") {
@@ -308,7 +321,7 @@ internal object BoostApi {
         val construct get() = method("<init>(Lcom/rubenmayayo/reddit/ui/fragments/SubmissionFragment;)V")
     }
     object SubmissionViewHolder : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/adapters/SubmissionViewHolder;") {
-        val bind get() = method("bind(Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;ZZZLcom/bumptech/glide/RequestManager;)V")
+        val bind get() = method("bind(Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;ZZZLapp/morphe/extension/boost/api/GlideRequests;)V")
         val selfTv get() = field("selfTv:Lcom/rubenmayayo/reddit/ui/customviews/TableTextView;")
         val showMenu get() = method("showMenu(Landroid/view/View;Ljava/util/ArrayList;)V")
         val onMenuClick get() = method("onMenuClick(Lcom/rubenmayayo/reddit/ui/customviews/menu/MenuOption;)V")
@@ -329,6 +342,7 @@ internal object BoostApi {
         val clearTextExtras get() = method("clearTextExtras()V")
     }
     object ThingFragment : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/fragments/ThingFragment;") {
+        val filterSubmission get() = method("filterSubmission(Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;)Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;")
         val filteredNextPageSnackbar get() = method("filteredNextPageSnackbar(Landroid/view/View;)V")
     }
     object ThingFragmentListener : BoostTypeBinding("Lcom/rubenmayayo/reddit/ui/fragments/ThingFragment\$Listener;") {

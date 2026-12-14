@@ -44,7 +44,7 @@ object BoostFieldNames {
     @JvmField val SavedSearchQuery = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearch;->query:Ljava/lang/String;")
     @JvmField val SavedSearchScopeId = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearch;->scopeId:Ljava/lang/String;")
     @JvmField val SavedSearchSort = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearch;->sort:Ljava/lang/String;")
-    @JvmField val SavedSearchDaoDatabase = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearchDao;->database:Lapp/morphe/extension/boost/api/runtime/androidx/room/RoomDatabase;")
+    @JvmField val SavedSearchDaoDatabase = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearchDao;->database:Lapp/morphe/extension/boost/api/SavedSearchDatabase;")
     @JvmField val SavedSearchDaoDeleteAdapter = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearchDao;->deleteAdapter:Lapp/morphe/extension/boost/api/SavedSearchDeleteAdapter;")
     @JvmField val SavedSearchDaoInsertAdapter = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearchDao;->insertAdapter:Lapp/morphe/extension/boost/api/SavedSearchInsertAdapter;")
     @JvmField val SavedSearchDaoUpdateAdapter = fieldName("@boost-field:Lapp/morphe/extension/boost/api/SavedSearchDao;->updateAdapter:Lapp/morphe/extension/boost/api/SavedSearchUpdateAdapter;")

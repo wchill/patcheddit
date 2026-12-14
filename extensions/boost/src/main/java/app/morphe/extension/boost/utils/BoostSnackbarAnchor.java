@@ -8,10 +8,20 @@
 package app.morphe.extension.boost.utils;
 
 import android.content.res.Resources;
+import android.graphics.Rect;
+import android.os.Build;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+import app.morphe.extension.shared.settings.PatchSettings;
 
 /**
  * Anchors Boost Snackbars above the visible bottom navigation.
@@ -27,6 +37,7 @@ public final class BoostSnackbarAnchor {
             "MORPHE_BOOST_SNACKBAR_NAV_ANCHOR_V1";
     private static final String NAVIGATION_ID_NAME = "bottom_navigation_view";
     private static final String BOOST_PACKAGE = "com.rubenmayayo.reddit";
+    private static final Set<View> IME_TRACKED = Collections.newSetFromMap(new WeakHashMap<>());
 
     private BoostSnackbarAnchor() {
     }
@@ -43,6 +54,11 @@ public final class BoostSnackbarAnchor {
     ) {
         if (targetParent == null) {
             return null;
+        }
+        if (snackbarView != null && IME_TRACKED.add(snackbarView)) {
+            ImeTracker tracker = new ImeTracker(snackbarView);
+            snackbarView.addOnAttachStateChangeListener(tracker);
+            if (snackbarView.isAttachedToWindow()) tracker.onViewAttachedToWindow(snackbarView);
         }
 
         View navigation = findNavigation(targetParent);
@@ -73,6 +89,56 @@ public final class BoostSnackbarAnchor {
                         + (currentAnchor != null)
         );
         return navigation;
+    }
+
+    private static final class ImeTracker implements View.OnAttachStateChangeListener,
+            ViewTreeObserver.OnPreDrawListener {
+        final View snackbar;
+        final SnackbarImePosition position = new SnackbarImePosition();
+        final Rect frame = new Rect();
+        final int[] location = new int[2];
+        ViewTreeObserver observer;
+
+        ImeTracker(View snackbar) { this.snackbar = snackbar; }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            observer = snackbar.getViewTreeObserver();
+            observer.addOnPreDrawListener(this);
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
+            observer = null;
+            float current = snackbar.getTranslationY();
+            snackbar.setTranslationY(position.update(current, 0, 0, false));
+        }
+
+        @Override public boolean onPreDraw() {
+            try {
+                View root = snackbar.getRootView();
+                root.getWindowVisibleDisplayFrame(frame);
+                if (frame.isEmpty()) return true;
+                boolean ime;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsets insets = root.getRootWindowInsets();
+                    ime = insets != null && insets.isVisible(WindowInsets.Type.ime());
+                } else {
+                    root.getLocationOnScreen(location);
+                    int covered = location[1] + root.getHeight() - frame.bottom;
+                    ime = covered > Math.max(80 * root.getResources().getDisplayMetrics().density,
+                            root.getHeight() / 5f);
+                }
+                ime &= PatchSettings.isEnabled("morphe_patch_anchor_boost_snackbars_above_bottom_navigation", true);
+                snackbar.getLocationOnScreen(location);
+                float current = snackbar.getTranslationY();
+                // Keep Material's anchor/margins intact; only clamp its settled position above the IME.
+                float target = position.update(current, location[1] + snackbar.getHeight(), frame.bottom, ime);
+                if (Math.abs(current - target) >= 0.5f) snackbar.setTranslationY(target);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Unable to keep Snackbar above the IME", error);
+            }
+            return true;
+        }
     }
 
     private static View findNavigation(ViewGroup targetParent) {

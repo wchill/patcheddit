@@ -17,7 +17,7 @@ import android.view.ViewGroup;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +35,7 @@ public final class BoostImageSearchDeviceTest {
 
     public static void run(Context context, Bundle arguments) throws Exception {
         loader = context.getClassLoader();
+        boolean record = "true".equals(arguments.getString("record"));
         SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         String[] keys = {KEY, "pref_saved_version", "pref_dev_reddit_client_id",
                 "pref_dev_reddit_redirect_url", "pref_dev_reddit_user_agent"};
@@ -49,7 +50,9 @@ public final class BoostImageSearchDeviceTest {
         for (int i = 2; i < keys.length; i++) if (prefs.getString(keys[i], "").isEmpty()) setup.putString(keys[i], defaults[i - 2]);
         check(setup.commit(), "Could not configure native image-search fixture");
         var instrumentation = PatchedditInstrumentation.instance;
-        var launch = instrumentation.addMonitor("com.rubenmayayo.reddit.ui.submissions.subreddit.MainActivity", null, false);
+        String host = record ? "com.rubenmayayo.reddit.ui.preferences.v2.SettingsActivityCompat"
+                : "com.rubenmayayo.reddit.ui.submissions.subreddit.MainActivity";
+        var launch = instrumentation.addMonitor(host, null, false);
         var capture = new Instrumentation.ActivityMonitor() {
             @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
                 if (!Intent.ACTION_VIEW.equals(intent.getAction())) return null;
@@ -59,12 +62,23 @@ public final class BoostImageSearchDeviceTest {
         };
         instrumentation.addMonitor(capture);
         try {
-            context.startActivity(context.getPackageManager().getLaunchIntentForPackage(context.getPackageName())
+            context.startActivity(new Intent().setClassName(context, host)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             activity = launch.waitForActivityWithTimeout(15000);
             check(activity != null, "Native Boost host did not start");
+            if (record) {
+                onMain(() -> {
+                    android.widget.TextView text = new android.widget.TextView(activity);
+                    text.setText("Public fixture: 19-image-search\nActual native menu; browser launches captured, not opened\nGoogle / Bing / Yandex / TinEye; full encoded query and fragment");
+                    text.setPadding(24, 60, 24, 24); text.setTextSize(20);
+                    text.setTextColor(android.graphics.Color.BLACK); text.setBackgroundColor(android.graphics.Color.WHITE);
+                    activity.setContentView(text);
+                    return null;
+                });
+                Thread.sleep(8000);
+            }
             onMain(() -> {
-                type("v32").getMethod("a", Context.class, String.class).invoke(null, activity, IMAGE);
+                type("k32").getMethod("a", Context.class, String.class).invoke(null, activity, IMAGE);
                 View nativeView = menuView();
                 check(nativeView != null, "Native link menu did not open");
                 Object callback = field(nativeView, "c");
@@ -79,15 +93,22 @@ public final class BoostImageSearchDeviceTest {
                         }
                     }
                 }
-                set(model, "F0", 1);
+                set(model, "G0", 1);
                 set(menu, "d", model);
                 return null;
             });
-            String[] names = {"Yandex", "Google", "TinEye"};
+            String[] names = {"Google", "Bing", "Yandex", "TinEye"};
+            String[] templates = {
+                    "https://lens.google.com/uploadbyurl?url=",
+                    "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:",
+                    "https://yandex.com/images/search?rpt=imageview&url=",
+                    "https://www.tineye.com/search?url="
+            };
             for (int index = 0; index < names.length; index++) {
                 int selected = index;
+                Object[] choice = new Object[2];
                 onMain(() -> {
-                    type("v32").getMethod("b", String.class).invoke(menu, IMAGE);
+                    type("k32").getMethod("b", String.class).invoke(menu, IMAGE);
                     View nativeView = menuView();
                     List<?> options = (List<?>) field(nativeView, "b");
                     List<?> engines = null;
@@ -96,34 +117,57 @@ public final class BoostImageSearchDeviceTest {
                         int id = (Integer) field(option, "a");
                         ids.add(id);
                         if (id == 5) {
-                            check((Integer) field(option, "x") != 0, "Localized submenu title was lost");
+                            check((Integer) field(option, "y") != 0, "Localized submenu title was lost");
                             engines = children(option);
                         }
                     }
                     check(ids.containsAll(List.of(0, 1, 2, 3)), "Search override removed native link actions");
-                    check(engines != null && engines.size() == 3, "Original search submenu was not replaced");
+                    check(engines != null && engines.size() == names.length, "Original search submenu was not replaced");
                     Object engine = engines.get(selected);
-                    check(names[selected].equals(field(engine, "y")), "Engine order/title changed");
+                    check(names[selected].equals(field(engine, "z")), "Engine order/title changed");
                     check((Integer) field(engine, "a") == 201 + selected, "Wrong engine ID");
                     Object callback = field(nativeView, "c");
-                    callback.getClass().getMethod("a", engine.getClass()).invoke(callback, engine);
+                    nativeView.getClass().getMethod("setMenuOptions", List.class).invoke(nativeView, engines);
+                    choice[0] = callback; choice[1] = engine;
+                    return null;
+                });
+                if (record) Thread.sleep(2000);
+                onMain(() -> {
+                    choice[0].getClass().getMethod("a", choice[1].getClass()).invoke(choice[0], choice[1]);
                     check(!((android.app.Dialog) field(menu, "b")).isShowing(), "Search selection did not dismiss the native menu");
                     return null;
                 });
                 Intent intent = launches.get(index);
                 String target = intent.getDataString();
-                check(IMAGE.equals(URLDecoder.decode(target.substring(target.indexOf("url=") + 4), "UTF-8")),
+                check((templates[index] + URLEncoder.encode(IMAGE, "UTF-8")).equals(target),
                         "Image URL was truncated or incorrectly encoded");
-                if (index == 1) check(target.startsWith("https://lens.google.com/uploadbyurl?url="), "Google did not use Lens");
+                if (record) Thread.sleep(1400);
             }
             onMain(() -> {
                 check(prefs.edit().putBoolean(KEY, false).commit(), "Could not disable image-search override");
-                type("v32").getMethod("b", String.class).invoke(menu, IMAGE);
+                type("k32").getMethod("b", String.class).invoke(menu, IMAGE);
                 List<?> options = (List<?>) field(menuView(), "b");
                 for (Object option : options) if ((Integer) field(option, "a") == 5) {
-                    check((Integer) field(children(option).get(1), "a") == 52,
+                    check(children(option).size() == 3 && (Integer) field(children(option).get(1), "a") == 52,
                             "Disabled patch did not preserve the native submenu");
                 }
+                return null;
+            });
+            if (record) Thread.sleep(3000);
+            onMain(() -> {
+                dismiss();
+                prefs.edit().putBoolean(KEY, true).commit();
+                set(menu, "d", null);
+                type("k32").getMethod("b", String.class).invoke(menu, "https://example.com/ordinary-link");
+                List<?> options = (List<?>) field(menuView(), "b");
+                boolean search = false;
+                java.util.Set<Integer> ids = new java.util.HashSet<>();
+                for (Object option : options) {
+                    int id = (Integer) field(option, "a"); ids.add(id);
+                    if (id == 5) search = true;
+                }
+                check(!search && ids.containsAll(List.of(0, 1, 2, 3)),
+                        "Image search leaked into an ordinary link menu or removed native actions");
                 return null;
             });
         } finally {

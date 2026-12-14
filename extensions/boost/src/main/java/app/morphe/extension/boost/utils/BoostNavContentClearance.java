@@ -23,13 +23,11 @@ import java.util.WeakHashMap;
  * Owns the bottom padding that keeps Boost's lists clear of the bottom
  * navigation.
  *
- * Boost's EmptyRecyclerView.F1() pads a list by a fixed 56dp, only while
- * "Hide on scroll" is off, and only once when the list is built. A list built
- * while the preference was on therefore keeps zero padding after it is turned
- * off, and the bar covers its last items until the app restarts. 56dp is also
- * shorter than the bar under edge-to-edge, where it includes the gesture inset.
+ * Boost 1.14.5 measures the native bar, but only installs clearance while
+ * "Hide on scroll" is off. Its listeners do not cover runtime preference
+ * changes, a hidden navigation host, or Patcheddit's end-of-feed footer.
  *
- * Replace F1() with padding that follows the bar's measured height whenever the
+ * Replace the native installer with padding that follows the bar's measured height whenever the
  * bar is enabled, independent of "Hide on scroll". clipToPadding=false keeps
  * this to extra space after the last item, so a hidden bar still uncovers the
  * full list while scrolling. A list laid out at its top also brings back a bar
@@ -47,7 +45,7 @@ public final class BoostNavContentClearance {
     private BoostNavContentClearance() {
     }
 
-    /** Called in place of EmptyRecyclerView.F1(). */
+    /** Called in place of the native EmptyRecyclerView navigation-padding installer. */
     public static void apply(View list) {
         if (!(list instanceof ViewGroup)) {
             return;

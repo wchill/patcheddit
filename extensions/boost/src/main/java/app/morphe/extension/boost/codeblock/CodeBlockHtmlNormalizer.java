@@ -26,10 +26,35 @@ public final class CodeBlockHtmlNormalizer {
     private static final Pattern CODE_PATTERN =
             Pattern.compile("(?is)<code>(.*?)</code>");
 
+    private static final Pattern FEED_CODE_BLOCK_PATTERN =
+            Pattern.compile("(?is)(<pre\\b[^>]*>\\s*<code\\b[^>]*>)(.*?)(</code>\\s*</pre\\s*>)");
+
     private static final Pattern MALFORMED_PARENTHESIZED_LINK_PATTERN =
             Pattern.compile("(?i)<a href=\"(https?://[^\"]+)\">(https?://[^<]+)</a>(#[^<\\s)]+)?\\)");
 
     private CodeBlockHtmlNormalizer() {
+    }
+
+    public static String normalizeFeedPreview(String html) {
+        String normalized = normalize(html);
+        if (normalized == null || (normalized.indexOf('\n') < 0 && normalized.indexOf('\r') < 0)) {
+            return normalized;
+        }
+
+        // Android Html.fromHtml collapses literal newlines even inside pre/code.
+        Matcher matcher = FEED_CODE_BLOCK_PATTERN.matcher(normalized);
+        StringBuffer out = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String code = matcher.group(2);
+            String explicitBreaks = code.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "<br>");
+            changed |= !code.equals(explicitBreaks);
+            matcher.appendReplacement(out, Matcher.quoteReplacement(
+                    matcher.group(1) + explicitBreaks + matcher.group(3)));
+        }
+        if (!changed) return normalized;
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     public static String normalize(String html) {

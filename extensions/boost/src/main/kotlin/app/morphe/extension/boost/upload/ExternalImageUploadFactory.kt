@@ -30,7 +30,8 @@ private class ImgBbNativeUploader : MediaUploader {
 
     override fun uploadGifv(upload: Upload?, progress: SubmitGifvFragment.ProgressListener?, listener: SubmitGifvFragment.UploadListener?) {
         // GIFV posts complete from Imgur metadata; this callback ignores URL success.
-        listener?.onFailure("Boost's GIFV post uploader requires Imgur. Use ImgBB for editor attachments instead.")
+        val message = "Boost's GIFV post uploader requires Imgur. Use ImgBB for editor attachments instead."
+        listener?.onFailure(UnsupportedOperationException(message), message)
     }
 
     override fun upload(upload: Upload?, progress: ProgressRequestBody.ProgressListener?, listener: MediaUploaderListener?) {
@@ -47,7 +48,7 @@ private class ImgBbNativeUploader : MediaUploader {
         }
 
         override fun onFailure(exception: Exception, message: String) {
-            listener?.onFailure(message)
+            listener?.onFailure(exception, message)
         }
     }
 }

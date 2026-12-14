@@ -16,6 +16,12 @@ private fun <T> boostApiStub(): T = throw UnsupportedOperationException("Compile
 abstract class BaseDataSource protected constructor(stub: Unit) : com.google.android.exoplayer2.upstream.DataSource {
 }
 
+abstract class DefaultDataSource protected constructor(stub: Unit) : DataSource {
+    open class Factory protected constructor(stub: Unit) : DataSource.Factory {
+        constructor(context: android.content.Context) : this(Unit) { boostApiStub<Unit>() }
+    }
+}
+
 interface DataReader {
 }
 

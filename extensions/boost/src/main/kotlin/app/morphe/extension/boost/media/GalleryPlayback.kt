@@ -18,6 +18,10 @@ import com.google.android.exoplayer2.source.BaseMediaSource
 import com.google.android.exoplayer2.source.dash.DashMediaSource
 import com.google.android.exoplayer2.source.hls.HlsMediaSource
 import com.google.android.exoplayer2.source.ProgressiveMediaSource.Factory as ProgressiveMediaSourceFactory
+import com.google.android.exoplayer2.MediaItem
+import com.google.android.exoplayer2.source.MediaSource
+import com.google.android.exoplayer2.upstream.DataSource
+import com.google.android.exoplayer2.upstream.DefaultDataSource
 import com.google.android.exoplayer2.ui.PlayerView
 import app.morphe.extension.boost.api.HttpClient
 import app.morphe.extension.boost.api.DefaultExtractorsFactory
@@ -36,7 +40,10 @@ class GalleryPlayback private constructor(private val player: ExoPlayerImpl) {
         val source = when (sourceType) {
             2 -> DashMediaSource.Factory(dataSource).createMediaSource(item)
             3 -> HlsMediaSource.Factory(dataSource).createMediaSource(item)
-            else -> ProgressiveMediaSourceFactory(dataSource, DefaultExtractorsFactory()).createMediaSource(item)
+            else -> progressiveSource(
+                ProgressiveMediaSourceFactory(DefaultDataSource.Factory(context), DefaultExtractorsFactory()),
+                item, dataSource,
+            )
         }
 
         player.setVolume(0.0f)
@@ -46,10 +53,18 @@ class GalleryPlayback private constructor(private val player: ExoPlayerImpl) {
         player.setPlayWhenReady(true)
     }
 
+    private fun progressiveSource(factory: ProgressiveMediaSourceFactory, item: MediaItem,
+                                  dataSource: DataSource.Factory): MediaSource =
+        throw UnsupportedOperationException("Progressive media transport bridge is not installed")
+
     fun getPlaybackState(): Int = player.getPlaybackState()
 
     fun release() {
-        player.release()
+        try {
+            player.setPlayWhenReady(false)
+        } finally {
+            player.release()
+        }
     }
 
     companion object {
