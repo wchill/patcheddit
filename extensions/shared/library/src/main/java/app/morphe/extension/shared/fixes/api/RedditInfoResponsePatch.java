@@ -39,6 +39,8 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
     private static final RedditCommentContext SHARED_CONTEXT = new RedditCommentContext(10_000);
     private final RedditCommentContext context;
     private final boolean pagePostById;
+    private static final long BLOCK_MEMORY_MINUTES = 10;
+    private volatile Long blockedAt;
 
     public RedditInfoResponsePatch() {
         this(false);
@@ -78,9 +80,18 @@ public final class RedditInfoResponsePatch extends RedditRouteResponseShim {
                 return lookupPostPage(chain, request, parameters, lookups);
             }
         }
+        // Reddit blocks these routes consistently, so don't pay for a refused request before every lookup.
+        Long blocked = blockedAt;
+        if ((info || byId) && blocked != null
+                && System.nanoTime() - blocked < TimeUnit.MINUTES.toNanos(BLOCK_MEMORY_MINUTES)) {
+            Map<String, String> parameters = RedditRequestParameters.read(request);
+            List<Lookup> lookups = plan(request, path, parameters);
+            if (lookups != null) return lookup(chain, request, parameters, lookups, null);
+        }
         Response response = chain.proceed(request);
 
         if ((info || byId) && isBlocked(response)) {
+            blockedAt = System.nanoTime();
             final Map<String, String> parameters;
             final List<Lookup> lookups;
             try {

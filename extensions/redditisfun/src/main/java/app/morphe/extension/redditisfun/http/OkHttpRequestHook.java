@@ -12,6 +12,7 @@ import java.util.List;
 
 import app.morphe.extension.redditisfun.ImgurAlbumsPatch;
 import app.morphe.extension.redditisfun.RedgifsApiPatch;
+import app.morphe.extension.redditisfun.media.VideoPrefetch;
 import app.morphe.extension.shared.fixes.api.FailedGalleryMetadataPatch;
 import app.morphe.extension.shared.fixes.api.RedditInfoResponsePatch;
 import app.morphe.extension.shared.fixes.comments.MoreChildrenResponsePatch;
@@ -24,6 +25,11 @@ import okhttp3.Interceptor;
 public final class OkHttpRequestHook extends BaseOkHttpRequestHook {
     private OkHttpRequestHook() {}
 
+    // RIF pins HTTP/1.1 and keeps two idle connections for the API, images and video together, so
+    // about one request in five pays for a new TCP and TLS handshake.
+    @Override
+    protected boolean useSharedTransport() { return true; }
+
     public static synchronized void init() {
         if (INSTANCE == null) INSTANCE = new OkHttpRequestHook();
     }
@@ -32,7 +38,8 @@ public final class OkHttpRequestHook extends BaseOkHttpRequestHook {
     protected List<Interceptor> getInterceptors() {
         return Arrays.asList(new EscapedUrlsPatch(), new FailedGalleryMetadataPatch(), new RedditInfoResponsePatch(),
                 new MoreChildrenResponsePatch(),
-                new ImgurAlbumsPatch(), new RedgifsApiPatch(), new RAllPatch(), new RandomSubredditInterceptor());
+                new ImgurAlbumsPatch(), new RedgifsApiPatch(), new RAllPatch(), new RandomSubredditInterceptor(),
+                new VideoPrefetch());
     }
 
     @Override
