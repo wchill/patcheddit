@@ -1,3 +1,18 @@
+# [2.7.0](https://github.com/wchill/patcheddit/compare/v2.6.1...v2.7.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **boost:** Handle error in History lookup ([38d452a](https://github.com/wchill/patcheddit/commit/38d452a1becd03007e83749afc6c9d4850b8bcc6))
+* **infinity:** Prevent HTTP permit leaks ([668cffc](https://github.com/wchill/patcheddit/commit/668cffc09617a931371f5cafd152d696d1fde408))
+* **joey:** Match the native feed structurally ([5d0af09](https://github.com/wchill/patcheddit/commit/5d0af099428bd59e8072d8830d112f781450000d))
+* Use proper flags for RedditRand service ([defb579](https://github.com/wchill/patcheddit/commit/defb5796fcd78c4ec999769510cbbd8563797442))
+
+
+### Features
+
+* Support Boost 1.14.5 ([195aebd](https://github.com/wchill/patcheddit/commit/195aebdc2b5945e048bb012d5de3ef0c7b149af2))
+
 # [2.7.0-dev.1](https://github.com/wchill/patcheddit/compare/v2.6.1...v2.7.0-dev.1) (2026-12-14)
 
 
