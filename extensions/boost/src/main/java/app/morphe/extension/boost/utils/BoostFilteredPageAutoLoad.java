@@ -13,6 +13,13 @@ import android.view.View;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.lang.ref.WeakReference;
+import net.dean.jraw.paginators.Paginator;
+import net.dean.jraw.models.Listing;
+import com.rubenmayayo.reddit.ui.fragments.SubmissionRecyclerViewFragment;
+import com.rubenmayayo.reddit.ui.fragments.SubmissionRemoveClickListener;
 
 /**
  * Loads the next page when content-type filters remove every post on a page.
@@ -37,6 +44,21 @@ public final class BoostFilteredPageAutoLoad {
     static final long STREAK_WINDOW_MS = 20_000L;
 
     private static final Map<View, long[]> STREAKS = new WeakHashMap<>();
+    private static final Map<View, FilteredPageBudget> BUDGETS = new WeakHashMap<>();
+    private static final Map<List<?>, Cursor> LOADED = new IdentityHashMap<>();
+    private static final ThreadLocal<Cursor> LOADING = new ThreadLocal<>();
+
+    private static final class Cursor {
+        final WeakReference<Paginator> paginator;
+        final String before;
+        String after;
+        boolean more;
+
+        Cursor(Paginator paginator) {
+            this.paginator = new WeakReference<>(paginator);
+            before = after(paginator);
+        }
+    }
 
     private BoostFilteredPageAutoLoad() {
     }
@@ -54,15 +76,9 @@ public final class BoostFilteredPageAutoLoad {
             return false;
         }
 
-        long now = SystemClock.elapsedRealtime();
-        long[] streak = STREAKS.get(view);
-
-        if (streak == null || now - streak[1] > STREAK_WINDOW_MS) {
-            streak = new long[]{0L, now};
-            STREAKS.put(view, streak);
-        }
-
-        if (streak[0] >= MAX_CONSECUTIVE_AUTO_LOADS) {
+        FilteredPageBudget budget = budget(view);
+        long[] streak = budget.streak;
+        if (!budget.automatic(SystemClock.elapsedRealtime())) {
             Log.i(
                     TAG,
                     "limit reached, showing native Snackbar marker="
@@ -70,12 +86,9 @@ public final class BoostFilteredPageAutoLoad {
                             + " pages="
                             + streak[0]
             );
-            STREAKS.remove(view);
             return false;
         }
-
-        streak[0]++;
-        streak[1] = now;
+        STREAKS.put(view, streak);
 
         Log.i(
                 TAG,
@@ -88,5 +101,66 @@ public final class BoostFilteredPageAutoLoad {
         // Leave the presenter callback that delivered the filtered page first.
         view.post(() -> loadNext.onClick(view));
         return true;
+    }
+
+    public static void beginLoad(Paginator paginator) {
+        LOADING.set(new Cursor(paginator));
+    }
+
+    public static void finishLoad(Paginator paginator, List<?> raw) {
+        Cursor cursor = LOADING.get();
+        LOADING.remove();
+        if (cursor == null || raw == null || cursor.paginator.get() != paginator) return;
+        cursor.after = after(paginator);
+        cursor.more = paginator != null && paginator.hasNext();
+        synchronized (LOADED) {
+            // Cancelled native callbacks may never consume their exact raw-list snapshot.
+            if (LOADED.size() >= 64) LOADED.clear();
+            LOADED.put(raw, cursor);
+        }
+    }
+
+    private static String after(Paginator paginator) {
+        Listing<?> listing = paginator == null ? null : paginator.getCurrentListing();
+        return listing == null ? null : listing.getAfter();
+    }
+
+    private static View recycler(Object fragment) {
+        return fragment instanceof SubmissionRecyclerViewFragment
+                ? ((SubmissionRecyclerViewFragment) fragment).mRecyclerView : null;
+    }
+
+    private static FilteredPageBudget budget(View view) {
+        FilteredPageBudget result = BUDGETS.get(view);
+        if (result == null) BUDGETS.put(view, result = new FilteredPageBudget());
+        return result;
+    }
+
+    public static void onNativePage(Object fragment, List<?> raw, List<?> filtered) {
+        View view = recycler(fragment);
+        if (view == null || filtered == null) return;
+        Cursor cursor;
+        synchronized (LOADED) { cursor = LOADED.remove(raw); }
+        if (budget(view).page(cursor == null ? null : cursor.paginator.get(),
+                cursor == null ? null : cursor.before, cursor == null ? null : cursor.after,
+                cursor != null && cursor.more, filtered.isEmpty())) STREAKS.remove(view);
+    }
+
+    public static boolean postViewportFill(View view, Runnable fill) {
+        FilteredPageBudget budget = BUDGETS.get(view);
+        return (budget == null || budget.viewportFill()) && view.post(fill);
+    }
+
+    public static View.OnClickListener manualAction(View.OnClickListener action) {
+        if (!(action instanceof SubmissionRemoveClickListener)) return action;
+        Object fragment = ((SubmissionRemoveClickListener) action).fragment;
+        return clicked -> {
+            View view = recycler(fragment);
+            if (view != null) {
+                budget(view).manual();
+                STREAKS.remove(view);
+            }
+            action.onClick(clicked);
+        };
     }
 }

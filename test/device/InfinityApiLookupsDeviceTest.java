@@ -9,6 +9,9 @@ package app.patcheddit.fixture;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,6 +24,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class InfinityApiLookupsDeviceTest {
     private static final String BASE = "https://oauth.reddit.com";
@@ -39,7 +45,8 @@ public final class InfinityApiLookupsDeviceTest {
         check(context.getPackageName().startsWith("app.patcheddit.rollout."), "Requires a disposable Infinity APK");
         Fixture fixture = new Fixture(context.getClassLoader(), args.getString("stock", "plus"));
         fixture.verify();
-        if ("true".equals(args.getString("archive"))) fixture.verifyArchive();
+        boolean synthetic = "true".equals(args.getString("synthetic"));
+        if (synthetic || "true".equals(args.getString("archive"))) fixture.verifyArchive(synthetic);
     }
 
     // Stock names are fixture data; the production patch resolves the corresponding shapes.
@@ -93,8 +100,8 @@ public final class InfinityApiLookupsDeviceTest {
             interceptors.set(client, List.of(transport));
         }
 
-        void verifyArchive() throws Exception {
-            archive = new ArchivedCommentThread();
+        void verifyArchive(boolean synthetic) throws Exception {
+            archive = synthetic ? ArchivedCommentThread.synthetic() : new ArchivedCommentThread();
             challenge = false;
             blockChildren = true;
             routes.clear();
@@ -107,6 +114,7 @@ public final class InfinityApiLookupsDeviceTest {
             JSONObject reply = deep.getJSONObject(1).getJSONObject("data");
             check(reply.getString("id").equals(child) && reply.getString("parent_id").equals("t1_" + parent)
                     && reply.getInt("depth") == 29, "Deep reply lost its parent or depth");
+            if (clientType.getName().equals("lj4")) verifyNativeTree(deep);
 
             routes.clear();
             String branch = ArchivedCommentThread.LATER;
@@ -139,6 +147,41 @@ public final class InfinityApiLookupsDeviceTest {
             check(retried.length() == 1 && retried.getJSONObject(0).getJSONObject("data")
                     .getString("parent_id").equals("t1_" + ArchivedCommentThread.EARLIER),
                     "Retried continuation lost its parent");
+        }
+
+        private void verifyNativeTree(JSONArray things) throws Exception {
+            var posted = new AtomicReference<Runnable>();
+            var ready = new CountDownLatch(1);
+            Handler handler = new Handler(Looper.getMainLooper()) {
+                @Override public void dispatchMessage(Message message) {
+                    posted.set(message.getCallback());
+                    ready.countDown();
+                }
+            };
+            String payload = new JSONObject().put("json", new JSONObject().put("data",
+                    new JSONObject().put("things", things))).toString();
+            // Capture the real parser's result before its callback reaches an app-owned screen.
+            Runnable parser = (Runnable) type("mu4")
+                    .getConstructor(String.class, boolean.class, Handler.class, Object.class, byte.class)
+                    .newInstance(payload, true, handler, null, (byte) 0);
+            parser.run();
+            check(ready.await(5, TimeUnit.SECONDS) && posted.get() != null, "Native comment parser did not complete");
+            Class<?> model = type("xp0");
+            Method find = type("yc0").getMethod("q", String.class, ArrayList.class);
+            for (var field : posted.get().getClass().getDeclaredFields()) {
+                field.setAccessible(true);
+                Object value = field.get(posted.get());
+                if (!(value instanceof ArrayList<?> roots) || roots.size() != 1
+                        || !model.isInstance(roots.get(0))) continue;
+                Object parent = find.invoke(null, "t1_" + ArchivedCommentThread.DEEP_PARENT, roots);
+                Object child = find.invoke(null, "t1_" + ArchivedCommentThread.DEEP_CHILD, roots);
+                check(parent == roots.get(0) && child != null && child != parent,
+                        "Native parser did not attach the child to its parent");
+                check(model.getField("K").getInt(parent) == 28 && model.getField("K").getInt(child) == 29,
+                        "Native comment models lost their nesting depths");
+                return;
+            }
+            throw new AssertionError("Native parser emitted separate roots or rejected the comment payload");
         }
 
         private void assertContinuation(JSONObject entry, String parent, String child) throws Exception {

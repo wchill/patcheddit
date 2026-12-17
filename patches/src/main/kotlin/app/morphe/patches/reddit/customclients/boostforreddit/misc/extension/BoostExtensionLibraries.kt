@@ -9,11 +9,13 @@ package app.morphe.patches.reddit.customclients.boostforreddit.misc.extension
 import app.morphe.patcher.patch.classDefForEach
 import app.morphe.patcher.patch.patch
 import app.morphe.patches.reddit.customclients.boostforreddit.bindings.BoostBindings
+import app.morphe.patches.reddit.customclients.boostforreddit.misc.extension.mapping.boostInstructionReferences
 import app.morphe.patches.reddit.customclients.misc.extension.privateCacheLibraryType
 import app.morphe.patches.reddit.customclients.misc.extension.mapping.DexMappingRewriter
 import app.morphe.patches.reddit.customclients.misc.extension.mapping.ProguardMapping
 
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
@@ -25,6 +27,7 @@ private const val PRIVATE_LIBRARY_PACKAGE = "app.morphe.extension.boost.librarie
 private val privateLibraryTypePrefix = "L${PRIVATE_LIBRARY_PACKAGE.replace('.', '/')}/"
 internal object BoostNativeLibraries {
     var classes: List<ClassDef> = emptyList()
+    var instructionReferences: Set<Pair<Opcode, String>> = emptySet()
 
     val mapping: ProguardMapping by lazy {
         val input = checkNotNull(javaClass.classLoader.getResourceAsStream("boost/mapping.txt")) {
@@ -37,6 +40,7 @@ internal object BoostNativeLibraries {
 internal val boostNativeLibrariesPatch = patch(default = false) {
     execute {
         BoostNativeLibraries.classes = buildList { classDefForEach(::add) }
+        BoostNativeLibraries.instructionReferences = boostInstructionReferences(BoostNativeLibraries.classes)
     }
 }
 

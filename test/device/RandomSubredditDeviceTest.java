@@ -71,6 +71,11 @@ public final class RandomSubredditDeviceTest {
                 "Random did not use RedditRand with no provider preference");
         check(providers.equals(List.of("rand", "about")), "Unexpected RedditRand requests: " + providers);
         providers.clear();
+        check((REQUEST_PREFIX + "FixtureMature/new.json?limit=1").equals(
+                        route.send(RANDOM.replace("/random/", "/randnsfw/"))),
+                "Mature Random did not request an eligible RedditRand community");
+        check(providers.equals(List.of("rand", "about")), "Unexpected mature lookup requests: " + providers);
+        providers.clear();
         prefs.edit().putString(SETTING, "reddit_search").commit();
         check((REQUEST_PREFIX + "FixtureSearch/new.json?limit=1").equals(route.send(RANDOM)),
                 "Random ignored the saved Reddit search preference");
@@ -289,9 +294,10 @@ public final class RandomSubredditDeviceTest {
 
     private String reply(URI url, String token) throws IOException {
         if ("api.redditrand.com".equals(url.getHost())) {
-            check(token == null && "nsfw=false".equals(url.getQuery()), "RedditRand got auth or a mature request");
+            check(token == null && ("nsfw=0".equals(url.getQuery()) || "nsfw=1".equals(url.getQuery())),
+                    "RedditRand got credentials or a nonnumeric mature flag");
             providers.add("rand");
-            return "{\"url\":\"/r/FixtureRand/\"}";
+            return "{\"url\":\"/r/" + ("nsfw=1".equals(url.getQuery()) ? "FixtureMature" : "FixtureRand") + "/\"}";
         }
         check("oauth.reddit.com".equals(url.getHost()) && TOKEN.equals(token), "Wrong Reddit lookup credentials");
         String community = "{\"display_name\":\"%s\",\"subreddit_type\":\"public\",\"over18\":false,\"subscribers\":500}";
@@ -301,9 +307,11 @@ public final class RandomSubredditDeviceTest {
             return "{\"data\":{\"children\":[{\"kind\":\"t5\",\"data\":"
                     + community.formatted("FixtureSearch") + "}]}}";
         }
-        if ("/r/FixtureRand/about.json".equals(url.getPath())) {
+        if ("/r/FixtureRand/about.json".equals(url.getPath()) || "/r/FixtureMature/about.json".equals(url.getPath())) {
             providers.add("about");
-            return "{\"data\":" + community.formatted("FixtureRand") + "}";
+            boolean mature = url.getPath().contains("FixtureMature");
+            return "{\"data\":" + community.formatted(mature ? "FixtureMature" : "FixtureRand")
+                    .replace("\"over18\":false", "\"over18\":" + mature) + "}";
         }
         throw new IOException("Unexpected fixture URL " + url.getPath());
     }

@@ -35,6 +35,7 @@ val fixCodeBlockRenderingPatch = morpheBytecodePatch(
     // TODO: Render all text bodies through Snudown or another Markdown parser to avoid dealing with inconsistent Reddit-provided HTML.
     execute {
         setting.guardHook(CODEBLOCK_NORMALIZER_DESCRIPTOR, "normalize", identity = true)
+        setting.guardHook(CODEBLOCK_NORMALIZER_DESCRIPTOR, "normalizeFeedPreview", identity = true)
         // Unlike LinkTextView's parsed entry point, feed previews bypass RedditParser.
         // Other patches can wrap the binder, so locate the native conversion body.
         boostSubmissionViewHolderSelfPreviewHtmlFingerprint.classDef.methods.single { candidate ->
@@ -53,7 +54,7 @@ val fixCodeBlockRenderingPatch = morpheBytecodePatch(
             addInstructions(
                 htmlIndex,
                 """
-                    invoke-static {v$htmlRegister}, $CODEBLOCK_NORMALIZER_DESCRIPTOR->normalize(Ljava/lang/String;)Ljava/lang/String;
+                    invoke-static {v$htmlRegister}, $CODEBLOCK_NORMALIZER_DESCRIPTOR->normalizeFeedPreview(Ljava/lang/String;)Ljava/lang/String;
                     move-result-object v$htmlRegister
                 """,
             )

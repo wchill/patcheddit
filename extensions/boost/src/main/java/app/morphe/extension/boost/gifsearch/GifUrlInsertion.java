@@ -18,29 +18,32 @@ import app.morphe.extension.boost.media.MediaNativeBindings;
 
 public final class GifUrlInsertion {
     private static final String LOG_TAG = "MorpheGifInsertion";
-    private static final int ATTACH_CAMERA_ID = 0x7f0a00f4;
-    private static final int ATTACH_GALLERY_ID = 0x7f0a00f5;
-    private static final int INSERT_GIF_URL_ID = 0x7f0a0273;
 
     private GifUrlInsertion() {
     }
 
     public static void handleImageMenuOption(Object formattingBar, Object menuOption) {
+        if (!(formattingBar instanceof View)) return;
+        Context context = ((View) formattingBar).getContext();
         int id = readMenuOptionId(menuOption);
 
-        if (id == INSERT_GIF_URL_ID) {
+        if (id != 0 && id == resourceId(context, "format_link")) {
             open(formattingBar);
             return;
         }
 
-        if (id == ATTACH_CAMERA_ID) {
+        if (id != 0 && id == resourceId(context, "attach_camera")) {
             callOriginalImageListener(formattingBar, true);
             return;
         }
 
-        if (id == ATTACH_GALLERY_ID) {
+        if (id != 0 && id == resourceId(context, "attach_gallery")) {
             callOriginalImageListener(formattingBar, false);
         }
+    }
+
+    private static int resourceId(Context context, String name) {
+        return context.getResources().getIdentifier(name, "id", context.getPackageName());
     }
 
     private static int readMenuOptionId(Object menuOption) {

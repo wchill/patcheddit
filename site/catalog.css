@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light dark;
+  --page: #f7f6fb;
+  --surface: #fff;
+  --hero: #efeafa;
+  --text: #20192d;
+  --muted: #625974;
+  --border: #dcd5e8;
+  --accent: #6135a8;
+  --pill: #eee8f8;
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15111e;
+    --surface: #201a2c;
+    --hero: #2a1e3e;
+    --text: #f4edff;
+    --muted: #c4b8d5;
+    --border: #463953;
+    --accent: #d6b7ff;
+    --pill: #3b2b50;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); }
+a { color: var(--accent); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: .14em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+h1, h2, h3, h4 { line-height: 1.18; }
+h1 { margin: .2em 0; font-size: clamp(2.45rem, 7vw, 4.65rem); letter-spacing: -.05em; }
+h2 { font-size: clamp(1.55rem, 3.5vw, 2rem); margin: 0 0 .65em; }
+p { margin: .55em 0; }
+code { overflow-wrap: anywhere; }
+.wrap { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+.skip { position: absolute; transform: translateY(-200%); padding: .5rem; background: var(--surface); }
+.skip:focus { transform: none; }
+.site-header { display: flex; padding-block: 1.25rem; justify-content: space-between; align-items: center; gap: .75rem; }
+.site-header nav { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.wordmark { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--text); text-decoration: none; }
+.wordmark span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .55rem; background: #6135a8; color: #fff; }
+.hero { border: 1px solid var(--border); background: var(--hero); border-radius: 1.5rem; padding: clamp(1.4rem, 6vw, 4rem); margin-bottom: 2.25rem; }
+.hero > p:not(.eyebrow) { max-width: 42rem; }
+.eyebrow { color: var(--accent); font-size: .79rem; letter-spacing: .09em; font-weight: 750; text-transform: uppercase; }
+.stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; padding-top: .8rem; }
+.stats span { color: var(--muted); margin-inline: .35rem; }
+.app-grid { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.app-card a { display: block; height: 100%; background: var(--surface); color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 1rem; padding: 1.15rem; }
+.app-card a:hover { border-color: var(--accent); }
+.app-card a:hover h3 { color: var(--accent); }
+.app-card h3, .patch h4 { margin: 0; font-size: 1.13rem; }
+.app-card code { display: block; font-size: .77rem; margin-top: .65rem; color: var(--muted); }
+.pill { display: inline-block; font-size: .78rem; font-weight: 650; color: var(--accent); background: var(--pill); border-radius: 999px; padding: .18rem .6rem; }
+.record-status { font-size: .81rem; color: var(--muted); margin-left: .35rem; }
+.filter label { display: block; font-weight: 650; }
+.filter input { width: min(100%, 24rem); font: inherit; color: inherit; padding: .55rem .8rem; border-radius: .55rem; border: 1px solid var(--border); background: var(--surface); }
+.filter p, .muted, footer { font-size: .9rem; color: var(--muted); }
+.back { margin: .25rem 0 1rem; }
+.app-hero { padding-block: clamp(1.25rem, 4vw, 2.75rem); }
+.evidence { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: clamp(1rem, 3vw, 1.75rem); margin-bottom: 2rem; }
+.evidence > div { flex: 1 1 16rem; }
+.evidence video { display: block; border-radius: .65rem; width: min(100%, 12rem); aspect-ratio: 1 / 2.1; background: #17131e; object-fit: contain; }
+.evidence > h2 { flex-basis: 100%; margin-bottom: 0; }
+.evidence > p { margin: 0; }
+.patch-group { margin: 1.5rem 0 2rem; }
+.category { color: var(--muted); font-size: .95rem; margin: 0 0 .5rem; }
+.patch { border: 1px solid var(--border); border-radius: .7rem; background: var(--surface); padding: 1rem 1.2rem; margin: .55rem 0; }
+.patch:target { border-color: var(--accent); }
+.patch-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.patch-heading a { color: inherit; }
+.patch dt { font-weight: 650; }
+.patch dd { margin: 0 0 .85rem; }
+.patch summary { cursor: pointer; color: var(--accent); }
+footer { padding-block: 2.5rem; }

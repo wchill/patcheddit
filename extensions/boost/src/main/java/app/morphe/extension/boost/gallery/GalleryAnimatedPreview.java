@@ -24,6 +24,7 @@ import com.rubenmayayo.reddit.models.generic.ImageModel;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -68,6 +69,7 @@ public final class GalleryAnimatedPreview {
     }
 
     private static final class Session {
+        boolean stopped;
         int selectedPosition;
         int pendingPosition = -1;
         int pagerState = PAGER_STATE_IDLE;
@@ -259,6 +261,32 @@ public final class GalleryAnimatedPreview {
         }
     }
 
+    public static void stopHost(Object activity) {
+        try {
+            if (activity == null) return;
+            Session session = sessionFor(activity);
+            session.stopped = true;
+            for (WeakReference<Page> reference : new ArrayList<>(session.pages.values())) {
+                stopPage(reference.get());
+            }
+        } catch (Throwable throwable) {
+            logFailure("host-stop", throwable);
+        }
+    }
+
+    public static void resumeHost(Object activity) {
+        try {
+            Session session = SESSIONS.get(activity);
+            if (session == null) return;
+            session.stopped = false;
+            WeakReference<Page> reference = session.pages.get(session.selectedPosition);
+            Page selected = reference == null ? null : reference.get();
+            if (selected != null) updatePage(selected);
+        } catch (Throwable throwable) {
+            logFailure("host-resume", throwable);
+        }
+    }
+
     public static void unbindPage(Object fragment) {
         try {
             if (fragment == null) return;
@@ -330,7 +358,7 @@ public final class GalleryAnimatedPreview {
 
     private static void updatePage(Page page) {
         if (page == null || page.session == null) return;
-        if (page.position != page.session.selectedPosition) {
+        if (page.session.stopped || page.position != page.session.selectedPosition) {
             stopPage(page);
             return;
         }

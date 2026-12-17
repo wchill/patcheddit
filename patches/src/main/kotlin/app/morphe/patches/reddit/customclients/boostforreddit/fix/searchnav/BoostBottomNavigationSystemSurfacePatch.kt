@@ -56,8 +56,8 @@ val boostBottomNavigationSystemSurfacePatch = morpheBytecodePatch(
             after = "invoke-static {p0}, $SYSTEM_SURFACE_EXTENSION_DESCRIPTOR->refreshMaterialNavigationPreference(Landroid/app/Activity;)V",
         )
 
-        // Stock l0() pads lists by a fixed 56dp only while "Hide on scroll" is
-        // off, once per list. Let the extension track the bar's real height.
+        // Stock 1.14.5 measures the bar, but still gates clearance on "Hide on scroll".
+        // Replace its installer so native listeners cannot add a second height.
         setting.patchMethod(emptyRecyclerViewBottomNavigationPaddingFingerprint) {
             addInstructions(
                 0,

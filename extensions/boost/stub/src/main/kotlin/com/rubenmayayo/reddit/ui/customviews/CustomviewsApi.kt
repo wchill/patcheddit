@@ -11,6 +11,8 @@
 
 package com.rubenmayayo.reddit.ui.customviews
 
+abstract class EmptyRecyclerView protected constructor(stub: Unit) : androidx.recyclerview.widget.RecyclerView(stub)
+
 private fun <T> boostApiStub(): T = throw UnsupportedOperationException("Compile-only Boost adapter stub")
 
 abstract class FormattingBar protected constructor(stub: Unit) : android.widget.LinearLayout(boostApiStub<android.content.Context>()) {

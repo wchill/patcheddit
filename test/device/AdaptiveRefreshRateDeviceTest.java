@@ -20,7 +20,11 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 public final class AdaptiveRefreshRateDeviceTest {
+    private static boolean record;
+    private static int step;
     public static void run(Context context, Bundle arguments) throws Exception {
+        record = "true".equals(arguments.getString("record"));
+        step = 0;
         String key = arguments.getString("preference", "morphe_patch_prefer_high_refresh_rate");
         var preferences = PreferenceManager.getDefaultSharedPreferences(context);
         Object original = preferences.getAll().get(key);
@@ -47,6 +51,13 @@ public final class AdaptiveRefreshRateDeviceTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
         try {
             var result = new FutureTask<Void>(() -> {
+                if (record) {
+                    android.preference.Preference title = new android.preference.Preference(activity);
+                    title.setTitle("Public fixture: 27-refresh-rate");
+                    title.setSummary("Native settings and window/view hints; switch is " + (enabled ? "on" : "off"));
+                    title.setOrder(-100);
+                    ((PreferenceActivity) activity).getPreferenceScreen().addPreference(title);
+                }
                 var preference = (CheckBoxPreference) ((PreferenceActivity) activity).findPreference(key);
                 check(preference != null && preference.isChecked() == enabled, "Wrong refresh switch state");
                 check(activity.getWindow().getAttributes().preferredRefreshRate == (enabled ? 120f : 0f),
@@ -61,6 +72,7 @@ public final class AdaptiveRefreshRateDeviceTest {
             });
             instrumentation.runOnMainSync(result);
             result.get(10, TimeUnit.SECONDS);
+            if (record) Thread.sleep(step++ == 0 ? 10000 : 3500);
         } finally {
             instrumentation.runOnMainSync(activity::finish);
         }

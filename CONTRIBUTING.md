@@ -201,6 +201,14 @@ Use `--arg stock=plus` or `--arg stock=patreon` for 8.4.0, `--arg stock=plus-835
 for Plus 8.3.5, or `--arg stock=legacy-plus` for Plus 8.1.4. The fixture exercises
 the native HTTP path with scripted Reddit replies.
 
+On Infinity+ 8.4.0, add `--arg synthetic=true` to verify native depth-29 comment
+models, an expansion of 25 replies, and continuations under separate parents
+without downloading archive assets.
+`InfinityNetworkThrottleDeviceTest` checks 35 real native HTTP exchanges through
+a loopback proxy and verifies that completed responses release every permit.
+Run it on a disposable Infinity+ 8.4.0 APK with cleartext traffic enabled in the
+fixture manifest; no Reddit account or external connection is used.
+
 To replay thread `1ya8t7g`, fetch the archive snapshots and pass both as assets:
 
 ```sh
@@ -212,8 +220,9 @@ For Infinity, add `--asset thread.json --asset thread-limited.json --arg archive
 to check depth-29 ordering, a batch of over 20 replies, and separate continuation parents.
 For Boost, use the same assets with `--suite app.patcheddit.fixture.BoostMoreCommentsDeviceTest`
 and `--source test/device/BoostMoreCommentsDeviceTest.java --source test/device/ArchivedCommentThread.java`.
-It completes two expansions whose positions have shifted and verifies that a result
-from before a refresh does not modify the new list.
+The fixture can run on the original package without changing app data. It loads the native
+comments fragment, completes two expansions whose positions have shifted, and verifies that a
+result from before a refresh does not modify the new list.
 
 `BaconReaderSyncCommentVideoDeviceTest` exercises the native player handoff
 with **Fix comment video links** applied. Pass `--arg stock=baconreader` for a
@@ -293,6 +302,8 @@ On a disposable, package-renamed Joey 2.1.6.5 APK with **Disable ads** applied,
 run `JoeyAdsDeviceTest` with `--suite app.patcheddit.fixture.JoeyAdsDeviceTest`
 and `--source test/device/JoeyAdsDeviceTest.java`. The fixture simulates the
 billing result after the grace period expires without changing the device clock.
+The APK-backed feed-fingerprint regression runs with
+`JOEY_APK=/path/to/Joey.apk ./gradlew :patches:test --tests '*JoeyFeedFilterTest'`.
 
 ## Settings theme device tests
 
@@ -358,9 +369,79 @@ The signed-out feed regression uses the same runner and APKs with
 `--source test/device/RifGuestListingsDeviceTest.java`; no media assets are
 needed. It uses synthetic responses unless you pass `--arg live=true`.
 
+## Non-destructive Boost data-helper tests
+
+`BoostSafeDataDeviceTest` can run inside the normal Boost package with its matching
+signing key. It never replaces the selected account or native HTTP session. To
+read the existing permanent NSFW lock without changing it:
+
+```sh
+python3 -B test/run_device_tests.py \
+  --sdk "$ANDROID_HOME" --serial "$ANDROID_SERIAL" \
+  --package com.rubenmayayo.reddit \
+  --suite app.patcheddit.fixture.BoostSafeDataDeviceTest \
+  --source test/device/BoostSafeDataDeviceTest.java --arg phase=read-state
+```
+
+Omit `--arg phase=read-state` to exercise the production backup, lock, OAuth
+validator, and exception-report helpers:
+
+* Actual saved-data export is streamed to an in-process ZIP/CRC validator and
+  discarded inside Boost. No credential archive is saved or copied off-device.
+  Export/rejection/staging/restore round-trips additionally use a context wrapper
+  with fixture-only database/data paths and separately named preferences. They
+  never stage a restore in the real app's backup directory.
+* Permanent-lock activation and lock-preserving restore affect only those
+  isolated preferences. For an unlocked real installation, the real confirmation
+  is shown with its activation button disabled, then cancelled. The existing real
+  lock is never activated or removed.
+* OAuth requests stop at an interceptor attached to a new client and use synthetic
+  credentials. Actual selected-account export is parsed/validated privately without
+  displaying credentials, client IDs, or account names. The fixture never calls
+  account save/activate or opens the real token-export screen.
+* Report append, redaction, deletion, stale-preview protection, and clear operate
+  on a newly constructed report store in the fixture directory, not the global
+  diagnostics store.
+
+The fixture checks the live preferences and account row count for changes and
+removes its own files/preferences in `finally`. `--arg display=true` shows a
+nonsecret summary in a native settings host for recording; this is explicitly a
+backend-fixture summary, not a demonstration of replacing a live account.
+
+These alternatives do **not** make the destructive `BoostFullBackupDeviceTest`,
+`MatureContentLockDeviceTest`, or `MorpheReportDeletionDeviceTest` safe on a user's
+installation. Keep their disposable-install restrictions. Likewise, do not bypass
+the renamed-package guards or token seeding in the History/share/random suites.
+
+The normal-package alternatives also include:
+
+* `BoostSafeApiDeviceTest`: owned JRAW client, bounded History fallback and native
+  scheduling, unavailable/redirected History entries, isolated share redirects;
+  `--arg phase=public-read` instead makes a
+  read-only public listing request using the preserved native session, without
+  exporting response bodies or authentication headers.
+* `BoostArchiveDeviceTest`: production Imgur/Reddit recovery on owned upstream
+  replies, with rollback-scoped archive-only timeout clients. Pass
+  `--arg case=06-imgur-restore` or `--arg case=07-reddit-undelete`.
+* `BoostSpoofDefaultsDeviceTest`: a separate native preference-wrapper instance
+  checks compiled defaults and explicit override precedence, not the live singleton.
+* `BoostImgBbTransportDeviceTest`: the production multipart uploader receives a
+  generated image and synthetic key. Only that exact fake-key endpoint is
+  intercepted; unrelated framework URLs retain their original HTTPS handler.
+  Its factory/cache state is restored, and no live upload or real API key is used.
+
+Run media/native-host fixtures separately and force-stop Boost between suites so
+process-local Glide registrations and fixture callbacks cannot leak into normal
+use. Recording mode is for the coordinated capture harness; native navigation
+recordings additionally require its public-screen ready/ack handshake.
+
+`BoostImageSearchDeviceTest` targets the four patched engines in Boost 1.14.5:
+Google Lens, Bing, Yandex, and TinEye. It captures outgoing intents without opening
+those services, checks the complete encoded source URL, and restores preferences.
+
 ## Boost inline-media device tests
 
-With the patched Boost 1.14.4 APK installed and its matching test key available:
+With the patched Boost 1.14.5 APK installed and its matching test key available:
 
 ```sh
 python3 -B test/run_device_tests.py \
@@ -383,9 +464,90 @@ from Boost's History and swipe back from inside the post, away from Android's
 gesture edge. Record several exits: the post should never reappear after
 History is shown. A short, cancelled swipe should leave the post visible.
 
+### Controlled native Boost UI and keyboard fixtures
+
+The `BoostNativeUiSupport` fixtures use the existing normal package and matching
+signer, not a renamed app or a replacement account. They snapshot/restore typed
+preferences and isolate native History preference references. Scoped HTTP routes
+serve only owned test content; the real JRAW session is retained, and unrelated
+server writes are suppressed. Force-stop between suites to discard process-local
+Glide test transports. Do not clear data or uninstall Boost.
+
+`BoostHistorySwipeDeviceTest` physically opens a controlled native History row,
+scrolls a native wide table, and repeats cancelled/committed post swipes with decoded
+inline images/GIFs. Include `BoostNativeUiSupport.java`,
+`BoostInlineMediaDeviceTest.java`, and `inline-animation.gif` with the suite.
+`BoostGalleryLifecycleDeviceTest` uses actual declared GalleryCommentsActivity
+pages and local media on `127.0.0.1:18765`; background/foreground transitions,
+rapid physical paging, corrupt-media recovery, and final player release are checked.
+
+Other native fixtures cover attached depth indicators (`BoostAttachedDepthDeviceTest`),
+native archive badges and Reload/Refresh (`BoostArchiveUiDeviceTest`), real native
+code/feed binders (`BoostNativeFormattingDeviceTest`), drawer/footer scrolling
+(`BoostDrawerInteractionDeviceTest`), native comment-tree interactions
+(`BoostCommentTreeUiDeviceTest`), TrendingTodayFragment (`BoostTrendingUiDeviceTest`),
+and RichFlairView (`BoostNativeFlairDeviceTest`). Model-rendering fixtures also need
+`BoostNativeModelViews.java`, `BoostHistorySwipeDeviceTest.java`, and
+`BoostInlineMediaDeviceTest.java` as sources.
+
+Pass `--synthetic-ime` for `BoostSearchInteractionDeviceTest` or
+`BoostKeyboardEditorUiDeviceTest`. The runner installs a dictionary-free auxiliary
+IME and fixture-only grantable GIF provider, never replaces Boost, and restores
+the default/enabled IMEs, subtype and subtype history before removing that auxiliary
+package. Include `inline-animation.gif` for the GIF permission/read checks.
+`test/output/device-tests/fixture-ime-state.json` is a serial-bound recovery receipt;
+the next IME-enabled run restores a pending receipt before proceeding. Never delete
+it to bypass recovery. The GIF provider serves only its bundled fixture asset,
+not user files. Recordings must be reviewed and retain the actual installed APK
+hash at capture time; component-result text is not visual UI proof.
+
+`BoostInboxProfileUiDeviceTest` exercises the real native Inbox/Profile hosts
+without reading a live inbox: owned replies intercept message/user routes and
+the normal-package support suppresses server writes. Its body cover leaves only
+public native tabs/navigation and owned controls visible; use `--synthetic-ime`.
+An owned message-thread return refuses Back if its native reply field is not
+empty, so existing drafts are never accepted, submitted or replaced.
+`BoostFilteredFeedUiDeviceTest` uses one explicitly owned subreddit/paginator;
+native content-type filtering must be distinguished from upstream universal or
+keyword filtering when checking the filtered-page Snackbar/automatic continuation.
+Its `mode=happy/off/budget/duplicate/end/mixed` cases count only that owned paginator;
+`manual-reset=true` additionally physically clicks the displayed native action in
+budget/duplicate modes. Accepted pages clear the consecutive quota; exhaustion
+must retain it without clearing the native cursor. `mode=surfaces` needs
+`--synthetic-ime`; combine `header=true/false` with both system navigation modes.
+
+`BoostNativeUploadHandoffDeviceTest` uses generated owned files and rejects native
+asset-registration POSTs locally before wire. It must never return a usable S3
+policy or submit content. Native failure `(Exception, String)` permits a null
+String; cached owned gallery assets exercise success without uploading.
+`BoostDiagnosticsUiDeviceTest` temporarily selects an owned report store, masks
+real fatal rows and disables positive deletion before cancelling native dialogs.
+It does not relax disposable-only deletion-suite safeguards.
+
+Optional `gif=true` archive coverage needs `inline-animation.gif`; `redirect=true`
+also needs an owned reverse/loopback server at port18766 serving
+`/owned-album-start` as302 to `/owned-album-final` with synthetic archived album
+HTML. Those routes must reject credentials and never forward external requests.
+Native IME preview fixtures use unique owned media URLs so an old cached error
+image cannot satisfy a drawable-only check. Force-stop discards their Glide client.
+Do not run the optional native OS-copy branch against an unknown private clipboard:
+first obtain an explicit harmless-clipboard authorization or record the branch as
+blocked/user-skipped, never as passed. Hidden-API bypass is not a safe clipboard mock.
+After that authorization, `BoostNativeLinkActionsDeviceTest --arg
+copy-system-authorized=true` physically invokes native Copy for generated public
+URLs. It never reads the initial clipboard: verification waits for the native
+action's OS clipboard-change notification before reading the newly generated
+result. It checks unchecked/checked, reopened, feature-off, no-query and encoded
+query/fragment cases, and leaves only the last generated public fixture URL.
+
+`BoostOptionalSettingsDeviceTest` checks the actual installed preference tree.
+Any diagnostic deselection APK must be labelled nonfinal, retain the exact
+authentication options/signing identity, and be replaced by the verified final
+APK in `finally`; it never authorizes uninstalling or clearing the user's app.
+
 ## Boost navigation device tests
 
-On Android 11 or newer, install Boost 1.14.4 with the standard bottom-navigation
+On Android 11 or newer, install Boost 1.14.5 with the standard bottom-navigation
 and navigation-overlap patches. Run this fixture in both gesture and three-button
 navigation modes. It checks that stale system-bar surfaces cannot cover the native
 controls, that surfaces follow changing and zero bottom insets, and that disabling

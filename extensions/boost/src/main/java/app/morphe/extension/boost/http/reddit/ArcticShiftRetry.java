@@ -196,10 +196,10 @@ public final class ArcticShiftRetry {
                                boolean third, Object glide) {
         if (holder instanceof CommentViewHolder) {
             ((CommentViewHolder) holder).bind((CommentModel) model, first, second, third,
-                    (RequestManager) glide);
+                    (app.morphe.extension.boost.api.GlideRequests) glide);
         } else {
             ((SubmissionViewHolder) holder).bind((SubmissionModel) model, first, second, third,
-                    (RequestManager) glide);
+                    (app.morphe.extension.boost.api.GlideRequests) glide);
         }
     }
 

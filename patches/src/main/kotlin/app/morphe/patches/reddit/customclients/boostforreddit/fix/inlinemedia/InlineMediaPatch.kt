@@ -55,7 +55,7 @@ val loadAllInlineMediaPatch = morpheBytecodePatch(
         val gifField = "${linkMenu.type}->${gif.name}:${gif.type}"
         val buildMenu = BoostApi.LinkMenu.linkBuildContextMenu.fingerprint().method
         val cacheRead = buildMenu.implementation!!.instructions.withIndex().single { (_, instruction) ->
-            instruction.getReference<MethodReference>()?.toString() == "Lna;->g(Ljava/lang/String;)Ljava/lang/String;"
+            instruction.getReference<MethodReference>()?.let(BoostApi.InlineMediaUrlCache.cachedUrl::matches) == true
         }.index
         val resultIndex = cacheRead + 1
         val gifResult = buildMenu.getInstruction<OneRegisterInstruction>(resultIndex)
@@ -98,22 +98,7 @@ val loadAllInlineMediaPatch = morpheBytecodePatch(
                 invoke-static {p0}, $INLINE->prepare(Landroid/widget/LinearLayout;)V
             """)
         }
-        val comments = BoostApi.CommentViewHolder.bind.fingerprint()
-        val native = comments.classDef.methods.single { method ->
-            method.parameterTypes == comments.method.parameterTypes && method.implementation?.instructions?.any {
-                ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == "pref_comments_inline_media"
-            } == true
-        }
-        val preference = native.implementation!!.instructions.indexOfFirst {
-            ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == "pref_comments_inline_media"
-        }
-        val result = native.getInstruction<OneRegisterInstruction>(preference + 2)
-        require(result.opcode == Opcode.MOVE_RESULT) { "Unsupported Boost inline-media preference gate" }
-        // Bypass only the old single-preview path; keep the user's native inline-media preference.
-        native.addInstructions(preference + 3, """
-            invoke-static {v${result.registerA}}, $INLINE->useNativePreview(Z)Z
-            move-result v${result.registerA}
-        """)
+        suppressNativeInlinePreview()
         for ((binding, body) in listOf(
             BoostApi.CommentViewHolder.bind to BoostApi.CommentViewHolder.commentTv,
             BoostApi.SubmissionViewHolder.bind to BoostApi.SubmissionViewHolder.selfTv,
@@ -142,4 +127,25 @@ val loadAllInlineMediaPatch = morpheBytecodePatch(
             invoke-static {v$activity}, $INLINE->hideClosingPost(Landroid/app/Activity;)V
         """, ExternalLabel("finish", finish.value))
     }
+}
+
+internal fun suppressNativeInlinePreview() {
+    val native = Fingerprint(
+        definingClass = BoostApi.CommentViewHolder.type,
+        strings = listOf("pref_comments_inline_media_mode"),
+    ).method
+    val preference = native.implementation!!.instructions.indexOfFirst {
+        ((it as? ReferenceInstruction)?.reference as? StringReference)?.string == "pref_comments_inline_media_mode"
+    }
+    val read = native.getInstruction<ReferenceInstruction>(preference + 2)
+    require(read.reference.toString() ==
+        "Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+    ) { "Unsupported Boost inline-media preference reader" }
+    val result = native.getInstruction<OneRegisterInstruction>(preference + 3)
+    require(result.opcode == Opcode.MOVE_RESULT_OBJECT) { "Unsupported Boost inline-media preference gate" }
+    // Replace only the native single-preview path, not the persisted Always/Wi-Fi/Tap/Never policy.
+    native.addInstructions(preference + 4, """
+        invoke-static {v${result.registerA}}, $INLINE->useNativePreview(Ljava/lang/String;)Ljava/lang/String;
+        move-result-object v${result.registerA}
+    """)
 }

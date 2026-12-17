@@ -10,6 +10,9 @@ package app.morphe.patches.reddit.customclients.boostforreddit.fix.gifsearch
 import app.morphe.patches.reddit.customclients.boostforreddit.bindings.BoostApi
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.resource.ResourceType.DRAWABLE
+import app.morphe.patcher.resource.ResourceType.ID
+import app.morphe.patcher.resource.resourceId
 import app.morphe.patches.reddit.customclients.morpheBytecodePatch
 import app.morphe.patches.reddit.customclients.AppCompatibility
 import app.morphe.patches.reddit.customclients.ExtensionPatches
@@ -32,6 +35,8 @@ val restoreGifUrlInsertionPatch = morpheBytecodePatch(
     compatibleWith(*AppCompatibility.Boost)
 
     execute {
+        val optionId = resourceId(ID, "format_link")
+        val iconId = resourceId(DRAWABLE, "ic_photo_outline_24dp")
         setting.patchMethod(formattingBarImageMenuOptionsFingerprint) {
             val menuViewIndex = indexOfFirstInstructionOrThrow {
                 opcode == Opcode.NEW_INSTANCE &&
@@ -43,11 +48,11 @@ val restoreGifUrlInsertionPatch = morpheBytecodePatch(
                 """
                     new-instance v1, ${BoostApi.MenuOption.type}
                     invoke-direct {v1}, ${BoostApi.MenuOption.construct}
-                    const v2, 0x7f0a0273
+                    const v2, $optionId
                     iput v2, v1, ${BoostApi.MenuOption.id}
-                    const v2, 0x7f1306de
-                    iput v2, v1, ${BoostApi.MenuOption.titleResource}
-                    const v2, 0x7f0801e8
+                    const-string v2, "Insert GIF URL"
+                    iput-object v2, v1, ${BoostApi.MenuOption.title}
+                    const v2, $iconId
                     iput v2, v1, ${BoostApi.MenuOption.iconResource}
                     invoke-interface {v0, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
                 """,
@@ -58,7 +63,7 @@ val restoreGifUrlInsertionPatch = morpheBytecodePatch(
             setting = setting,
             before = """
                 iget v0, p1, ${BoostApi.MenuOption.id}
-                const v1, 0x7f0a0273
+                const v1, $optionId
                 if-ne v0, v1, :morphe_native_image_menu
                 iget-object v0, p0, ${BoostApi.FormattingImageMenuListener.formattingBar}
                 invoke-static {v0}, Lapp/morphe/extension/boost/gifsearch/GifUrlInsertion;->open(Ljava/lang/Object;)V

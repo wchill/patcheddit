@@ -1,0 +1,61 @@
+name: Patch catalog
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - .github/workflows/patch_catalog.yml
+      - patches-list.json
+      - scripts/build_patch_catalog.py
+      - site/**
+      - test/test_patch_catalog.py
+      - test/record_settings_e2e.py
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 -B -m unittest discover -s test -p test_patch_catalog.py
+      - run: python3 -B scripts/build_patch_catalog.py
+      - run: node --check site/filter.js
+
+  deploy:
+    if: >-
+      github.repository == 'wchill/patcheddit' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: patch-catalog-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Release commits patches-list.json back to main using GITHUB_TOKEN.
+          ref: main
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - run: python3 -B scripts/build_patch_catalog.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/patch-catalog
+      - uses: actions/deploy-pages@v4
+        id: deployment

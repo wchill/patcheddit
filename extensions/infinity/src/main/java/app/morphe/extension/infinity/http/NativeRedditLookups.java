@@ -48,11 +48,16 @@ public final class NativeRedditLookups {
     private NativeRedditLookups() {}
 
     public static void startExchange(Object exchange, Object request, Object call) throws IOException {
+        // R8 merges application and network interceptors into the same native method.
+        if (exchange == null) return;
+        synchronized (EXCHANGES) {
+            if (EXCHANGES.containsKey(exchange)) return;
+        }
         HttpUrl url = HttpUrl.parse(requestUrl(request));
         if (url == null || !RedditRouteResponseShim.isRedditHost(url.host())) return;
         RedditNetworkThrottle.Permit permit = RedditNetworkThrottle.acquire(url.host(), () -> canceled(call));
         synchronized (EXCHANGES) {
-            EXCHANGES.put(exchange, permit);
+            if (EXCHANGES.putIfAbsent(exchange, permit) != null) permit.close();
         }
     }
 

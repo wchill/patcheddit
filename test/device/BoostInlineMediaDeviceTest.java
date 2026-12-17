@@ -61,12 +61,13 @@ public final class BoostInlineMediaDeviceTest {
     private static Activity activity;
     private static LinearLayout rows;
     private static final Map<String, byte[]> PAYLOADS = new HashMap<>();
+    static final Map<String, Integer> REQUESTS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final CountDownLatch SLOW = new CountDownLatch(1);
 
     public static void run(Context context, Bundle arguments) throws Exception {
         loader = context.getClassLoader();
         SharedPreferences preferences = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
-        String[] keys = {KEY, KEEP, "pref_comments_inline_media", "pref_saved_version",
+        String[] keys = {KEY, KEEP, "pref_comments_inline_media_mode", "pref_saved_version",
                 "pref_dev_reddit_client_id", "pref_dev_reddit_redirect_url", "pref_dev_reddit_user_agent",
                 "morphe_inline_alignment", "morphe_inline_width_percent", IGNORE_TAPS};
         String[] defaults = {"fixture", "http://localhost", "android:fixture:1"};
@@ -85,7 +86,7 @@ public final class BoostInlineMediaDeviceTest {
         Map<String, ?> before = new HashMap<>(preferences.getAll());
         restore(backup, keys, before);
         check(backup.edit().putBoolean("pending", true).commit(), "Could not save fixture recovery state");
-        SharedPreferences.Editor setup = preferences.edit().putBoolean(KEY, true).remove(KEEP).putBoolean(keys[2], true)
+        SharedPreferences.Editor setup = preferences.edit().putBoolean(KEY, true).remove(KEEP).putString(keys[2], "always")
                 .putInt(keys[3], context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode);
         setup.putString("morphe_inline_alignment", "center").putString("morphe_inline_width_percent", "80");
         setup.putBoolean(IGNORE_TAPS, true); // An upgrade must ignore the removed preference.
@@ -250,7 +251,7 @@ public final class BoostInlineMediaDeviceTest {
         String giphy = "https://giphy.com/gifs/PatchedditFixture";
         LinearLayout gifBody = newBody();
         Class<?> listener = loader.loadClass("com.rubenmayayo.reddit.ui.customviews.LinkTextView$a");
-        Object nativeListener = loader.loadClass("com.rubenmayayo.reddit.ui.customviews.c")
+        Object nativeListener = loader.loadClass("com.rubenmayayo.reddit.ui.customviews.d")
                 .getConstructor(Context.class).newInstance(activity);
         gifBody.getClass().getMethod("setLinkClickedListener", listener).invoke(gifBody, nativeListener);
         ImageView gif = preview(gifBody, giphy);
@@ -291,6 +292,9 @@ public final class BoostInlineMediaDeviceTest {
         ImageView preview = previews(body).get(0);
         Bitmap portrait = Bitmap.createBitmap(40, 240, Bitmap.Config.ARGB_8888);
         preview.setImageDrawable(new BitmapDrawable(activity.getResources(), portrait));
+        Field active = preview.getClass().getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(preview, true);
         body.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
         return preview;
@@ -315,8 +319,8 @@ public final class BoostInlineMediaDeviceTest {
             try {
                 Map<String, String> actions = new HashMap<>();
                 for (Object option : (List<?>) get(menu, "b")) {
-                    int resource = (Integer) get(option, "x");
-                    if (resource != 0) actions.put(activity.getString(resource), (String) get(option, "z"));
+                    int resource = (Integer) get(option, "y");
+                    if (resource != 0) actions.put(activity.getString(resource), (String) get(option, "A"));
                 }
                 return actions;
             } finally {
@@ -357,7 +361,7 @@ public final class BoostInlineMediaDeviceTest {
                 rows.addView(root, new LinearLayout.LayoutParams(320, -2));
                 Class<?> holderType = loader.loadClass("com.rubenmayayo.reddit.ui.adapters."
                         + (comment ? "CommentViewHolder" : "SubmissionViewHolder"));
-                Class<?> listener = loader.loadClass(comment ? "nv" : "j23");
+                Class<?> listener = loader.loadClass(comment ? "bv" : "t13");
                 Object callback = Proxy.newProxyInstance(loader, new Class<?>[]{listener}, (proxy, method, args) -> {
                     if (method.getReturnType() == boolean.class) return false;
                     if (method.getReturnType() == int.class) return 0;
@@ -365,8 +369,8 @@ public final class BoostInlineMediaDeviceTest {
                 });
                 Object holder = comment ? holderType.getConstructor(View.class, listener, boolean.class)
                         .newInstance(root, callback, false)
-                        : holderType.getConstructor(View.class, listener, loader.loadClass("oh1"))
-                        .newInstance(root, callback, loader.loadClass("oh1").getEnumConstants()[0]);
+                        : holderType.getConstructor(View.class, listener, loader.loadClass("eh1"))
+                        .newInstance(root, callback, loader.loadClass("eh1").getEnumConstants()[0]);
                 Class<?> modelType = loader.loadClass("com.rubenmayayo.reddit.models.reddit."
                         + (comment ? "CommentModel" : "SubmissionModel"));
                 Object model = modelType.getConstructor().newInstance();
@@ -380,21 +384,23 @@ public final class BoostInlineMediaDeviceTest {
                         else if (field.getType() == List.class || field.getType() == ArrayList.class) field.set(model, new ArrayList<>());
                     }
                 }
-                Field content = modelType.getDeclaredField(comment ? "d0" : "S");
+                Field content = modelType.getDeclaredField(comment ? "e0" : "T");
                 content.setAccessible(true);
                 content.set(model, html);
-                Field raw = modelType.getDeclaredField(comment ? "a0" : "T");
+                Field raw = modelType.getDeclaredField(comment ? "b0" : "U");
                 raw.setAccessible(true);
                 raw.set(model, "fixture");
                 Method bind = holderType.getDeclaredMethod("w", modelType, boolean.class, boolean.class,
-                        boolean.class, loader.loadClass("pg2"));
-                bind.invoke(holder, model, false, !comment, true, null);
+                        boolean.class, loader.loadClass("f41"));
+                Object glide = loader.loadClass("com.bumptech.glide.a").getMethod("d", Context.class)
+                        .invoke(null, activity);
+                bind.invoke(holder, model, false, !comment, true, glide);
                 Field view = holderType.getDeclaredField(comment ? "commentTv" : "selfTv");
                 view.setAccessible(true);
                 LinearLayout table = (LinearLayout) view.get(holder);
                 if (comment) {
                     preferences.edit().putBoolean(KEY, false).commit();
-                    bind.invoke(holder, model, false, false, true, null);
+                    bind.invoke(holder, model, false, false, true, glide);
                     check(previews(table).isEmpty() && text(table).contains(BASE + "one.png"),
                             "Disabled patch did not restore native comment text");
                     Field legacy = holderType.getDeclaredField("mediaPreviewIv");
@@ -402,7 +408,7 @@ public final class BoostInlineMediaDeviceTest {
                     check(((ImageView) legacy.get(holder)).getVisibility() == View.VISIBLE,
                             "Disabled patch did not restore Boost's single preview");
                     preferences.edit().putBoolean(KEY, true).commit();
-                    bind.invoke(holder, model, false, false, true, null);
+                    bind.invoke(holder, model, false, false, true, glide);
                 }
                 check(previews(table).size() == 5, "Native " + (comment ? "comment" : "post") + " binder missed media");
                 return table;
@@ -420,10 +426,10 @@ public final class BoostInlineMediaDeviceTest {
             preferences.edit().putBoolean(KEY, false).commit();
             LinearLayout disabled = table(html);
             check(previews(disabled).isEmpty() && text(disabled).contains(BASE + "one.png"), "Disabled patch changed native text");
-            preferences.edit().putBoolean(KEY, true).putBoolean("pref_comments_inline_media", false).commit();
+            preferences.edit().putBoolean(KEY, true).putString("pref_comments_inline_media_mode", "never").commit();
             render(disabled, html);
             check(previews(disabled).isEmpty(), "Native inline-media switch was ignored");
-            preferences.edit().putBoolean("pref_comments_inline_media", true).putBoolean(KEEP, true).commit();
+            preferences.edit().putString("pref_comments_inline_media_mode", "always").putBoolean(KEEP, true).commit();
             rows.removeAllViews();
             return null;
         });
@@ -531,7 +537,19 @@ public final class BoostInlineMediaDeviceTest {
 
     private static int loaded(LinearLayout table) {
         int result = 0;
-        for (ImageView image : previews(table)) if (image.getDrawable() != null) result++;
+        for (ImageView image : previews(table)) {
+            Drawable drawable = image.getDrawable();
+            if (drawable instanceof Animatable) result++;
+            else if (drawable instanceof BitmapDrawable) {
+                Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
+                Bitmap readable = bitmap.getConfig() == Bitmap.Config.HARDWARE
+                        ? bitmap.copy(Bitmap.Config.ARGB_8888, false) : bitmap;
+                try {
+                    int color = readable.getPixel(readable.getWidth() / 2, readable.getHeight() / 2);
+                    if (color == Color.RED || color == Color.BLUE) result++;
+                } finally { if (readable != bitmap) readable.recycle(); }
+            }
+        }
         return result;
     }
 
@@ -581,10 +599,19 @@ public final class BoostInlineMediaDeviceTest {
             String host = (String) url.getClass().getMethod("host").invoke(url);
             String path = (String) url.getClass().getMethod("encodedPath").invoke(url);
             boolean marker = host.equals("media.giphy.com") && path.startsWith("/media/PatchedditFixture/");
-            if (!host.equals("patcheddit.fixture") && !marker) {
+            Map<String, String> editorPaths = Map.of(
+                    "/PatchedditSyntheticPreview.png", "/one.png",
+                    "/PatchedditSyntheticPreview2.png", "/two.png",
+                    "/PatchedditSyntheticPreview.gif", "/animated.gif",
+                    "/PatchedditSyntheticCorrupt.png", "/corrupt.png");
+            boolean ownedGif = host.equals("i.imgur.com") && path.startsWith("/PatchedditSyntheticGif-");
+            boolean editor = host.equals("i.imgur.com") && (editorPaths.containsKey(path) || ownedGif);
+            if (!host.equals("patcheddit.fixture") && !marker && !editor) {
                 return chain.getClass().getMethod("proceed", request.getClass()).invoke(chain, request);
             }
+            REQUESTS.merge(url.toString(), 1, Integer::sum);
             if (marker) path = "/animated.gif";
+            if (editor) path = ownedGif ? "/animated.gif" : editorPaths.get(path);
             if (path.equals("/slow.png") && !SLOW.await(15, TimeUnit.SECONDS)) throw new IOException("Fixture timed out");
             byte[] bytes = PAYLOADS.get(path);
             int status = bytes == null ? 404 : 200;
@@ -607,13 +634,22 @@ public final class BoostInlineMediaDeviceTest {
         Object client = builderType.getMethod("build").invoke(builder);
         Class<?> glide = loader.loadClass("com.bumptech.glide.a");
         Object instance = glide.getMethod("a", Context.class).invoke(null, context);
-        Field glideContext = glide.getDeclaredField("x");
+        Field glideContext = glide.getDeclaredField("y");
         glideContext.setAccessible(true);
         Object registryContext = glideContext.get(instance);
         Object registry = registryContext.getClass().getMethod("a").invoke(registryContext);
         Class<?> factory = loader.loadClass("com.bumptech.glide.integration.okhttp3.b$a");
-        Object replacement = factory.getConstructor(loader.loadClass("okhttp3.Call$Factory")).newInstance(client);
+        Object replacement = factory.getConstructor(loader.loadClass("okhttp3.OkHttpClient")).newInstance(client);
         registry.getClass().getMethod("k", factory).invoke(registry, replacement);
+    }
+
+    static void installTransport(Context context) throws Exception {
+        loader = context.getClassLoader();
+        transport(context);
+    }
+
+    static boolean requestedOwnedMarker(String marker) {
+        return REQUESTS.keySet().stream().anyMatch(url -> url.contains(marker));
     }
 
     private static Object get(Object value, String name) throws Exception {

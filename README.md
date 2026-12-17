@@ -10,6 +10,71 @@ In addition, patches for some apps contain additional features that were not pre
 
 ## Differences from official patch set
 
+### Patch availability
+
+✅ Available · ✅* Included natively · ❌ Not included · 🟡 Limited to certain client variants · 🔁 Provided by another patch
+
+Client columns include their supported free and paid variants. Infinity covers Infinity+, Infinity++, and Patreon. Availability does not mean a patch is selected or enabled by default; some fixes are bundled with other patches.
+
+| Patch / feature | BaconReader | Boost | Infinity | Joey | Relay | rif is fun | Sync |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Reddit API fixes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Fix Redgifs API | ✅ | ✅* | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Fix random subreddit | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Fix comment video links | ✅ | ✅ | ❌ | ✅ | 🔁 | ✅ | ✅ |
+| Fix Reddit media link handling | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Prefer high refresh rate | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| Fix escaped URLs | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Fix broken markdown links | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Fix swipe back transparency | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ |
+| Fix Sync toolbar menu crashes | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Fix embedded YouTube playback | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
+| Log exceptions | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Permanently disable NSFW | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Universal content filtering | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Load all inline media | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Inline media | ❌ | 🔁 | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Disable / block ads | ❌ | ❌ | ❌ | 🟡 | ❌ | 🟡 | 🟡 |
+| Fix image search | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swipe image away faster | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Repeat Boost thread level colors | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Remember collapsed comments | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Fix Boost code block rendering | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Auto-load next page after filtered results | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Show end of feed | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Readable Boost flair labels | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Restore Boost sidebar Trending today | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Animate media in Boost gallery previews | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Support keyboard GIF insertion | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Restore GIF URL insertion | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Fix Boost Hide crash | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Fix Boost navigation and bottom-navigation layouts | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Full Boost backup | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Import and export OAuth tokens | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Use Reddit for image uploads | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Configure editor image hosting | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Preview images in the editor | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Undelete Reddit posts and comments | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Restore Imgur images and albums | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Link context menus | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Strip query parameters from shared or copied links | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Restore Imgur albums and galleries | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Enable pro features in free rif is fun | ❌ | ❌ | ❌ | ❌ | ❌ | 🟡 | ❌ |
+| Prevent invalid ad rows from crashing Platinum feeds | ❌ | ❌ | ❌ | ❌ | ❌ | 🟡 | ❌ |
+| Fix history import | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Post to profile | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Explain Reddit blocks | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Disable piracy detection (bundled with ad blocking) | ❌ | ❌ | ❌ | 🟡 | ❌ | ❌ | 🟡 |
+| Disable Sync for Lemmy bottom sheet | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Fix post thumbnails | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Fix video downloads | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+
+✅* The client already provides the feature natively, so the patch is not needed for that functionality. Boost handles cached Redgifs playback natively.
+
+🟡 Ad blocking and piracy-detection fixes target the free versions of Joey, rif is fun, and Sync where shown. Pro-feature unlocking targets free rif is fun; the Platinum ad-row safeguard targets its paid variant.
+
+🔁 Relay fixes comment video links through **Fix Reddit media link handling**. Boost provides inline media through **Load all inline media**. A ❌ indicates no corresponding Patcheddit patch, not necessarily that the client lacks the feature natively.
+
 ### All clients
 * **Reddit API fixes** combines the applicable Reddit API and login repairs into one patch for BaconReader, Boost, Infinity, Joey, Relay (including Pro), RIF (free and paid), and Sync (including Pro). These repairs are always active when included.
     * Repairs missing gallery images when opening posts, including recoverable GIFs in Relay. If a previously opened gallery still fails after patching, clear the app's cache (not its storage).
@@ -50,9 +115,14 @@ In addition, patches for some apps contain additional features that were not pre
 
 ### Boost for Reddit
 * **Reddit API fixes** loads History in small pages so it doesn't hold up other Reddit requests.
-* Boost patches target the official [Boost 1.14.4 APK](https://github.com/rubenmayayo/boost-for-reddit/releases/tag/v1.14.4).
-* **Load all inline media** shows linked images and GIFs immediately after their corresponding links in comments and text-post bodies, respecting Boost's inline-media setting. Tap a preview to open it like the original link, or hold it to open Boost's link menu. **Patcheddit > Media > Keep inline media URLs** defaults to on; turning it off hides bare URLs without removing descriptive labels.
-* **Fix image search** updates Google's image search to Google Lens while keeping Yandex and TinEye in the image-search submenu.
+* Boost patches target the official [Boost 1.14.5 APK](https://github.com/rubenmayayo/boost-for-reddit/releases/tag/v1.14.5).
+* **Fix Boost code block rendering** repairs malformed fenced code in native feed previews and preserves its line breaks without changing Boost's preview font.
+* **Animate media in Boost gallery previews** follows Boost's autoplay/data-saving policy, releases preview players when the gallery stops, and restarts only the selected page when you return.
+* **Support keyboard GIF insertion** accepts public URLs from image content and compatible plain-text keyboard payloads. Unsupported attachments such as PDFs and content without a public URL are left unhandled.
+* **Auto-load next page after filtered results** limits consecutive automatic continuations to five, stops repeated cursors, and leaves native **Load next** available for manual continuation. Disabling it also prevents native empty-viewport refills from bypassing the switch.
+* **Anchor Boost Snackbars above bottom navigation** also keeps messages inside the keyboard-visible window, without adding keyboard height again when Android already resizes the content.
+* **Load all inline media** shows linked images and GIFs after their corresponding links in comments and text-post bodies, respecting Boost's **Always**, **Wi-Fi**, **When tapped**, and **Never** inline-media modes. Tap a load button to fetch that preview when automatic loading is off. Tap a loaded preview to open it like the original link, or hold it to open Boost's link menu. **Patcheddit > Media > Keep inline media URLs** defaults to on; turning it off hides bare URLs without removing descriptive labels.
+* **Fix image search** offers Google Lens, Bing, Yandex, and TinEye in the image-search submenu.
 * **Swipe image away faster** is a sensitivity score, not a percentage. **12** keeps Boost's original behavior, **13–50** enables quick flicks without changing the 15% drag threshold, and higher scores lower the threshold to 10% at **100** (the default).
 * Boost 1.14.3 also handles the image-post submission kind, search callback lifecycle checks and media-viewer insets natively, so those overrides are no longer injected. The remaining navigation patches still support Patcheddit's custom navigation hosts and layout behavior.
 * Boost handles cached Redgifs playback without a separate fix.
@@ -242,7 +312,7 @@ val fingerprint = BoostApi.DrawerActivity.setupBottomNavigation.fingerprint()
 
 Only the extension payload is rebound; the app is not deobfuscated, and placeholder stubs are never packaged. Native callbacks are renamed through the same bindings. Reflective field access uses `BoostFieldNames`, whose non-constant values are resolved during binding, so callers do not embed obfuscated names or precompute hashes for renamed strings.
 
-Extension preparation does not prune classes by reachability. It retains all payload classes except duplicate copies supplied by Boost itself. The final verifier also checks native app references to extension classes so a missing helper stops patching instead of causing a runtime class-loading failure.
+Extension preparation does not prune classes by reachability. It retains all payload classes except duplicate copies supplied by Boost itself. The final verifier also checks references newly injected into native app classes, including native-to-native methods and fields, so a stale target or missing helper stops patching instead of causing a runtime linkage failure. Existing stock references are not revalidated.
 
 Run the release-fixture checks with `BOOST_APK=/path/to/boost-for-reddit.apk ./gradlew :patches:test --tests '*BoostReleaseTest'`. They verify the APK checksum, every partial-library mapping declaration, and all adapter targets, prototypes, dispatch kinds and receivers. Without `BOOST_APK`, the APK-dependent test is skipped; version consistency is still checked. Apply the built bundle with Morphe CLI's `--bytecode-mode=FULL --validate` to check every selected patch against the APK.
 

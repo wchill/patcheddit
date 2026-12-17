@@ -9,6 +9,7 @@ package app.morphe.extension.boost.media
 import MorpheBoostNativeStatics
 import android.app.Activity
 import android.content.Context
+import android.net.ConnectivityManager
 import android.widget.ImageView
 import androidx.fragment.app.Fragment
 import com.rubenmayayo.reddit.models.generic.ImageModel
@@ -49,8 +50,19 @@ object MediaNativeBindings {
     fun inlineManager(manager: Any?, context: Context): Any = imageManager(manager, context)
 
     @JvmStatic
-    fun inlineMediaEnabled(): Boolean = MorpheBoostNativeStatics.BoostPreferences_getInstance()
-        .preferences.getBoolean("pref_comments_inline_media", true)
+    fun inlineMediaEnabled(): Boolean = inlineMediaMode() != "never"
+
+    private fun inlineMediaMode(): String = MorpheBoostNativeStatics.BoostPreferences_getInstance()
+        .preferences.getString("pref_comments_inline_media_mode", "always") ?: "always"
+
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun inlineMediaAutoLoad(context: Context): Boolean = when (inlineMediaMode()) {
+        "always" -> true
+        "wifi" -> (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+            ?.activeNetworkInfo?.type == ConnectivityManager.TYPE_WIFI
+        else -> false
+    }
 
     @JvmStatic
     fun inlineTextView(body: LinearLayout): TextView = requireNotNull((body as TableTextView).createTextView())

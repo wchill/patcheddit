@@ -23,7 +23,6 @@ import android.preference.EditTextPreference;
 import android.preference.CheckBoxPreference;
 import android.text.InputType;
 import android.util.Log;
-import android.view.WindowManager;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -170,9 +169,8 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
             finish();
             return;
         }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        addPreferencesFromResource(resource("xml", screen));
         boolean exceptions = EXCEPTIONS.equals(screen);
+        addPreferencesFromResource(resource("xml", screen));
         setTitle(resource("string", exceptions ? "morphe_exception_log_title" : "morphe_crash_logs_title"));
         Preference category = preference(exceptions ? "morphe_exception_log_reports" : "morphe_crash_logs_reports");
         if (!(category instanceof PreferenceCategory)) {
@@ -606,9 +604,6 @@ public final class MorpheSettingsActivity extends MorphePreferenceActivity {
     private AlertDialog show(AlertDialog.Builder builder) {
         dismissDialog();
         visibleDialog = builder.create();
-        if (visibleDialog.getWindow() != null) {
-            visibleDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        }
         visibleDialog.show();
         return visibleDialog;
     }

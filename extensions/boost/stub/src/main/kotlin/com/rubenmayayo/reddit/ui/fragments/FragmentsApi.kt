@@ -17,7 +17,12 @@ abstract class SubmissionFragment protected constructor(stub: Unit) : com.rubenm
 }
 
 abstract class SubmissionRecyclerViewFragment protected constructor(stub: Unit) : com.rubenmayayo.reddit.ui.fragments.SubmissionFragment(Unit), app.morphe.extension.boost.api.SubmissionViewHolderListener {
+    @JvmField val mRecyclerView: com.rubenmayayo.reddit.ui.customviews.EmptyRecyclerView? = boostApiStub()
     open fun onRefresh(): Unit = boostApiStub()
+}
+
+abstract class SubmissionRemoveClickListener protected constructor(stub: Unit) : android.view.View.OnClickListener {
+    @JvmField val fragment: SubmissionFragment = boostApiStub()
 }
 
 abstract class ThingFragment protected constructor(stub: Unit) : androidx.fragment.app.Fragment(Unit) {

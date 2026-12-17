@@ -18,8 +18,6 @@ import android.preference.Preference;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -69,7 +67,6 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
         }
 
         oauthTokens = true;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         setTitle("OAuth tokens");
         addPreferencesFromResource(resource("xml", "morphe_boost_oauth_tokens"));
         Preference editor = new Preference(this) {
@@ -167,8 +164,6 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
 
     private AlertDialog show(AlertDialog.Builder builder) {
         visibleDialog = builder.create();
-        Window window = visibleDialog.getWindow();
-        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         visibleDialog.show();
         return visibleDialog;
     }

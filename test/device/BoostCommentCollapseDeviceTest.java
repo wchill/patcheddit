@@ -117,9 +117,9 @@ public final class BoostCommentCollapseDeviceTest {
         Field recycler = ThreadFixture.field(fragment, "mRecyclerView");
         recycler.set(thread.fragment, recycler.getType().getConstructor(Context.class, AttributeSet.class)
                 .newInstance(context, null));
-        ThreadFixture.field(fragment, "K").setBoolean(thread.fragment, false);
+        ThreadFixture.field(fragment, "L").setBoolean(thread.fragment, false);
         try {
-            fragment.getMethod("K", submission, ArrayList.class, boolean.class, int.class)
+            fragment.getMethod("L", submission, ArrayList.class, boolean.class, int.class)
                     .invoke(thread.fragment, null, rows, false, 1);
             check((Integer) thread.viewType.invoke(thread.adapter, 1) == 6, "The matching comment was not collapsed");
             check((Integer) thread.viewType.invoke(thread.adapter, 2) == 2, "The matching branch's reply stayed visible");
@@ -128,7 +128,7 @@ public final class BoostCommentCollapseDeviceTest {
             check((Integer) thread.viewType.invoke(thread.adapter, 1) != 6 &&
                     (Integer) thread.viewType.invoke(thread.adapter, 2) != 2, "Native expansion did not reopen the branch");
 
-            var displayed = (List<?>) ThreadFixture.field(fragment, "A").get(thread.fragment);
+            var displayed = (List<?>) ThreadFixture.field(fragment, "B").get(thread.fragment);
             var extra = new ThreadFixture(loader);
             Object moreParent = extra.rows.get(0);
             Object moreReply = extra.rows.get(1);
@@ -172,18 +172,18 @@ public final class BoostCommentCollapseDeviceTest {
             Class<?> comment = loader.loadClass(PREFIX + "models.reddit.CommentModel");
             Class<?> loadMore = loader.loadClass(PREFIX + "models.reddit.LoadMoreModel");
             fragment = fragmentType.getConstructor().newInstance();
-            var adapterConstructor = adapterType.getDeclaredConstructor(fragmentType, loader.loadClass("u41"));
+            var adapterConstructor = adapterType.getDeclaredConstructor(fragmentType, loader.loadClass("f41"));
             adapterConstructor.setAccessible(true);
             adapter = adapterConstructor.newInstance(fragment, null);
-            field(fragmentType, "B").set(fragment, adapter);
-            field(fragmentType, "A").set(fragment, rows);
-            field(fragmentType, "C").set(fragment, loader.loadClass(
+            field(fragmentType, "C").set(fragment, adapter);
+            field(fragmentType, "B").set(fragment, rows);
+            field(fragmentType, "D").set(fragment, loader.loadClass(
                     PREFIX + "ui.customviews.ScrollingLinearLayoutManager").getConstructor().newInstance());
 
             Class<?> model = comment.getSuperclass();
-            Field depth = field(model, "Q");
-            replyCount = field(model, "S");
-            expanded = field(model, "T");
+            Field depth = field(model, "R");
+            replyCount = field(model, "T");
+            expanded = field(model, "U");
             int[] depths = {0, 1, 2, 3, 2, 1, 2, 0};
             for (int i = 0; i < depths.length; i++) {
                 Object row = (LABELS.charAt(i) == 'M' ? loadMore : comment).getConstructor().newInstance();
@@ -191,7 +191,7 @@ public final class BoostCommentCollapseDeviceTest {
                 rows.add(row);
             }
             collapse = fragmentType.getMethod("i1", int.class);
-            expand = fragmentType.getMethod("M", int.class);
+            expand = fragmentType.getMethod("N", int.class);
             viewType = adapterType.getDeclaredMethod("getItemViewType", int.class);
             viewType.setAccessible(true);
         }

@@ -17,6 +17,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.patcher.util.proxy.mutableTypes.MutableField.Companion.toMutable
 import app.morphe.patcher.util.smali.ExternalLabel
+import app.morphe.patches.reddit.customclients.boostforreddit.bindings.BoostApi
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -41,11 +42,7 @@ private const val JOEY_CARRIER = "Lnet/dean/jraw/models/Comment;"
 
 internal val boostModelFeedFilterPatch = patch(default = false) {
     execute {
-        val post = "Lcom/rubenmayayo/reddit/models/reddit/SubmissionModel;"
-        Fingerprint(
-            definingClass = "Lcom/rubenmayayo/reddit/ui/fragments/m;",
-            parameters = listOf(post),
-            returnType = post,
+        BoostApi.ThingFragment.filterSubmission.fingerprint(
             strings = listOf("pref_filter_subreddit", "pref_filter_domain", "pref_filter_keyword"),
         ).wrapMorpheHook(before = """
             invoke-static {p0}, $HIDE_POST
@@ -56,8 +53,8 @@ internal val boostModelFeedFilterPatch = patch(default = false) {
             :morphe_native_filter
         """.trimIndent())
 
-        val comments = mutableClassDefBy("Lcom/rubenmayayo/reddit/models/reddit/CommentViewModel;")
-        val depth = comments.fields.single { it.name == "Q" && it.type == "I" }
+        val comments = mutableClassDefBy(BoostApi.CommentViewModel.type)
+        val depth = BoostApi.CommentViewModel.depth
         comments.interfaces.add("${FILTER.dropLast(1)}\$CommentDepth;")
         comments.methods.add(ImmutableMethod(
             comments.type, "patchedditCommentDepth", emptyList(), "I", AccessFlags.PUBLIC.value,
@@ -73,7 +70,7 @@ internal val boostModelFeedFilterPatch = patch(default = false) {
         ).wrapMorpheHook(after = "invoke-static {v0}, $PRUNE_COMMENTS")
 
         val comment = "Lcom/rubenmayayo/reddit/models/reddit/CommentModel;"
-        val fragment = mutableClassDefBy("Lcom/rubenmayayo/reddit/ui/comments/CommentsFragment;")
+        val fragment = mutableClassDefBy(BoostApi.CommentsFragment.type)
         val load = fragment.methods.single { method ->
             method.implementation?.instructions?.any {
                 it.getReference<StringReference>()?.string == "pref_comments_collapse_collapsed"
@@ -81,14 +78,14 @@ internal val boostModelFeedFilterPatch = patch(default = false) {
         }
         val code = load.implementation!!.instructions
         val stock = code.withIndex().single { (_, insn) ->
-            insn.getReference<MethodReference>()?.toString() == "$comment->w()Z"
+            insn.getReference<MethodReference>()?.let(BoostApi.CommentModel.isCollapsedByReddit::matches) == true
         }.index
         val row = (code[stock] as FiveRegisterInstruction).registerC
         val predicate = (code[stock + 1] as OneRegisterInstruction).registerA
         val collapse = code[stock + 2] as BuilderOffsetInstruction
         val collapseStart = code[collapse.target.location.index]
         check(collapse.opcode == Opcode.IF_NEZ &&
-            collapseStart.getReference<FieldReference>()?.toString() == "${comments.type}->U:Z")
+            collapseStart.getReference<FieldReference>()?.let(BoostApi.CommentViewModel.isFullyCollapsed::matches) == true)
         load.addInstructionsWithLabels(stock, """
             invoke-static {v$row}, $COLLAPSE_COMMENT
             move-result v$predicate
@@ -97,13 +94,9 @@ internal val boostModelFeedFilterPatch = patch(default = false) {
 
         // "Load more" inserts directly into the displayed list rather than running the
         // initial load's auto-collapse pass. Use the same native branch handler as a tap.
-        val loadMore = fragment.methods.single {
-            it.name == "k" && it.parameterTypes == listOf("I", "Ljava/util/ArrayList;") && it.returnType == "V"
-        }
-        val collapseBranch = fragment.methods.single {
-            it.name == "i1" && it.parameterTypes == listOf("I") && it.returnType == "I"
-        }
-        val list = fragment.fields.single { it.name == "A" && it.type == "Ljava/util/ArrayList;" }
+        val loadMore = BoostApi.CommentsFragment.insertReplies.fingerprint().method
+        val collapseBranch = BoostApi.CommentsFragment.collapseCommentBranch
+        val list = BoostApi.CommentsFragment.rows
         wrapMorpheHook(fragment, loadMore, after = """
             move v0, p1
             invoke-virtual {p2}, Ljava/util/ArrayList;->size()I
@@ -122,11 +115,11 @@ internal val boostModelFeedFilterPatch = patch(default = false) {
             check-cast v2, $comment
             invoke-virtual {p0, v0}, $collapseBranch
             move-result p1
-            iput p1, v2, ${comments.type}->S:I
+            iput p1, v2, ${BoostApi.CommentViewModel.collapsedChildCount}
             const/4 p1, 0x0
-            iput-boolean p1, v2, ${comments.type}->T:Z
+            iput-boolean p1, v2, ${BoostApi.CommentViewModel.isExpanded}
             const/4 p1, 0x1
-            iput-boolean p1, v2, ${comments.type}->U:Z
+            iput-boolean p1, v2, ${BoostApi.CommentViewModel.isFullyCollapsed}
             :advance
             add-int/lit8 v0, v0, 0x1
             goto :next
@@ -202,12 +195,20 @@ internal val baconModelFeedFilterPatch = patch(default = false) {
     }
 }
 
+internal val joeySubmissionFeedFingerprint = Fingerprint(
+    returnType = "V",
+    parameters = listOf("Ljava/util/List;", "Z", "Z", "Z", "Z", "Z", "Ljava/lang/String;"),
+    custom = { method, _ ->
+        method.implementation?.instructions?.count {
+            it.opcode == Opcode.CHECK_CAST &&
+                it.getReference<TypeReference>()?.type == "Lnet/dean/jraw/models/Submission;"
+        } == 1
+    },
+)
+
 internal val joeyModelFeedFilterPatch = patch(default = false) {
     execute {
-        val feed = Fingerprint(
-            definingClass = "Lw8/j;", name = "Z", returnType = "V",
-            parameters = listOf("Ljava/util/List;", "Z", "Z", "Z", "Z", "Z", "Ljava/lang/String;"),
-        ).method
+        val feed = joeySubmissionFeedFingerprint.method
         val postCast = feed.modelCast("Lnet/dean/jraw/models/Submission;")
         feed.skipFiltered(postCast + 1, feed.register(postCast), 10, HIDE_POST)
 

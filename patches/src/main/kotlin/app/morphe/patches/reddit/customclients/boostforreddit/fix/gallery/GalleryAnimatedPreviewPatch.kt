@@ -31,7 +31,9 @@ val galleryAnimatedPreviewPatch = morpheBytecodePatch(
     compatibleWith(*AppCompatibility.Boost)
 
     execute {
-        for (name in listOf("selectPage", "setPagerState")) {
+        installProgressiveMediaSourceBridge()
+        installGalleryHostLifecycleHooks()
+        for (name in listOf("selectPage", "setPagerState", "resumeHost")) {
             setting.guardHook(GALLERY_PREVIEW_EXTENSION_DESCRIPTOR, name)
         }
         /*

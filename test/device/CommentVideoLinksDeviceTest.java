@@ -130,13 +130,12 @@ public final class CommentVideoLinksDeviceTest {
     }
 
     private static void boost(Context context, boolean enabled) throws Exception {
-        Class<?> type = context.getClassLoader().loadClass("f41");
-        Object source = type.getConstructor(String.class, byte.class).newInstance(LINK, (byte) 1);
+        Class<?> type = context.getClassLoader().loadClass("pk3");
+        Object source = type.getConstructor(String.class).newInstance(LINK);
         String actual = (String) type.getMethod("d").invoke(source);
         check(actual.equals(enabled ? BASE + "/DASHPlaylist.mpd" : "https://v.redd.it/def456/DASHPlaylist.mpd"),
                 "Boost lost the comment container or its native off behavior");
-        Object normal = type.getConstructor(String.class, byte.class)
-                .newInstance("https://v.redd.it/ordinary", (byte) 1);
+        Object normal = type.getConstructor(String.class).newInstance("https://v.redd.it/ordinary");
         check("https://v.redd.it/ordinary/DASHPlaylist.mpd".equals(type.getMethod("d").invoke(normal)),
                 "Boost changed normal post-video resolution");
     }

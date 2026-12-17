@@ -23,7 +23,7 @@ interface MediaSource {
 
 abstract class ProgressiveMediaSource protected constructor(stub: Unit) : com.google.android.exoplayer2.source.BaseMediaSource(Unit) {
     open class Factory protected constructor(stub: Unit) : com.google.android.exoplayer2.source.MediaSource.Factory {
-        constructor(p0: com.google.android.exoplayer2.upstream.DataSource.Factory?, p1: app.morphe.extension.boost.api.DefaultExtractorsFactory?) : this(Unit) { boostApiStub<Unit>() }
+        constructor(p0: com.google.android.exoplayer2.upstream.DefaultDataSource.Factory?, p1: app.morphe.extension.boost.api.DefaultExtractorsFactory?) : this(Unit) { boostApiStub<Unit>() }
         fun createMediaSource(p0: com.google.android.exoplayer2.MediaItem?): com.google.android.exoplayer2.source.MediaSource? = boostApiStub()
     }
 }

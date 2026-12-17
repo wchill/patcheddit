@@ -21,7 +21,7 @@ abstract class SubmitGifvFragment protected constructor(stub: Unit) : com.rubenm
         override fun onProgress(p0: Int): Unit = boostApiStub()
     }
     abstract class UploadListener protected constructor(stub: Unit) : app.morphe.extension.boost.api.MediaUploaderListener {
-        override fun onFailure(p0: String?): Unit = boostApiStub()
+        override fun onFailure(p0: Exception?, p1: String?): Unit = boostApiStub()
         override fun onSuccess(p0: String?): Unit = boostApiStub()
         override fun onImageUploaded(p0: com.rubenmayayo.reddit.models.imgur.ImageResponse.UploadedImage?): Unit = boostApiStub()
     }

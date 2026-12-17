@@ -401,4 +401,42 @@ class MappingTest {
         }
         assertContains(error.message!!, "static/instance mismatch")
     }
+
+    @Test
+    fun checksNewNativeFieldReferencesWithoutRecheckingStockReferences() {
+        val legacy = ImmutableInstruction22c(Opcode.IGET_OBJECT, 0, 1,
+            ImmutableFieldReference("Ltask;", "legacy", "Ljava/lang/Object;"))
+        val added = ImmutableInstruction22c(Opcode.IGET_OBJECT, 0, 1,
+            ImmutableFieldReference("Ltask;", "paginator", "Ljava/lang/Object;"))
+        val stock = listOf(cls("Ltask;"), cls("Lpresenter;", methods = listOf(
+            method("Lpresenter;", "run", flags = public, body = listOf(legacy, returnVoid)),
+        )))
+        val references = boostInstructionReferences(stock)
+        val presenter = cls("Lpresenter;", methods = listOf(
+            method("Lpresenter;", "run", flags = public, body = listOf(legacy, added, returnVoid)),
+        ))
+        val failure = assertFailsWith<IllegalArgumentException> {
+            verifyBoostLibraryReferences(listOf(stock[0], presenter), emptySet(), references)
+        }
+        assertContains(failure.message!!, "references missing field Ltask;->paginator:Ljava/lang/Object;")
+        assertFalse(failure.message!!.contains("->legacy:"))
+        val repaired = cls("Ltask;", fields = listOf(field("Ltask;", "paginator", "Ljava/lang/Object;")))
+        verifyBoostLibraryReferences(listOf(repaired, presenter), emptySet(), references)
+    }
+
+    @Test
+    fun rejectsCrossPackageNativeFieldAccessUntilItIsExposed() {
+        val call = cls("Lextension/Hook;", methods = listOf(method("Lextension/Hook;", "run",
+            flags = public, body = listOf(
+                ImmutableInstruction22c(Opcode.IGET_OBJECT, 0, 1,
+                    ImmutableFieldReference("Lnative/Owner;", "view", "Ljava/lang/Object;")), returnVoid,
+            ))))
+        val hidden = cls("Lnative/Owner;", fields = listOf(field("Lnative/Owner;", "view", "Ljava/lang/Object;", flags = 0)))
+        val error = assertFailsWith<IllegalArgumentException> {
+            verifyBoostLibraryReferences(listOf(hidden, call), setOf(call.type))
+        }
+        assertContains(error.message!!, "inaccessible field")
+        val exposed = cls("Lnative/Owner;", fields = listOf(field("Lnative/Owner;", "view", "Ljava/lang/Object;")))
+        verifyBoostLibraryReferences(listOf(exposed, call), setOf(call.type))
+    }
 }

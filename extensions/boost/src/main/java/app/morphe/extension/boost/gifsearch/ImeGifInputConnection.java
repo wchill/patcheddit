@@ -9,6 +9,7 @@ package app.morphe.extension.boost.gifsearch;
 
 import android.annotation.TargetApi;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.net.Uri;
 import android.os.Build;
 import android.text.Editable;
@@ -132,6 +133,11 @@ public final class ImeGifInputConnection {
         } catch (Throwable ignored) {
         }
 
+        if (!hasSupportedMimeType(clip)) {
+            Log.d(TAG, "MORPHE_IME_GIF_UNSUPPORTED_MIME_API31");
+            return false;
+        }
+
         Log.d(TAG, "MORPHE_IME_GIF_CONTENT_API31 linkUri=" + linkUri
                 + " clipItems=" + (clip == null ? -1 : clip.getItemCount()));
 
@@ -176,6 +182,25 @@ public final class ImeGifInputConnection {
 
         Log.d(TAG, "MORPHE_IME_GIF_NO_PUBLIC_URL_API31 linkUri=" + linkUri);
         return false;
+    }
+
+    private static boolean hasSupportedMimeType(ClipData clip) {
+        if (clip == null) return false;
+        try {
+            ClipDescription description = clip.getDescription();
+            if (description == null) return false;
+            for (int i = 0; i < description.getMimeTypeCount(); i++) {
+                if (isSupportedMimeType(description.getMimeType(i))) return true;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return false;
+    }
+
+    static boolean isSupportedMimeType(String type) {
+        // Some keyboards deliver the public image URL as plain text rather than rich image content.
+        return "text/plain".equalsIgnoreCase(type)
+                || type != null && type.length() > 6 && type.regionMatches(true, 0, "image/", 0, 6);
     }
 
     private static String firstPublicUrl(String text) {

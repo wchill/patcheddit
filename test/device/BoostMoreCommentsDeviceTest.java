@@ -23,7 +23,9 @@ public final class BoostMoreCommentsDeviceTest {
     private static final String PREFIX = "com.rubenmayayo.reddit.";
 
     public static void run(Context context, Bundle args) throws Exception {
-        check(context.getPackageName().startsWith("app.patcheddit.rollout."), "Requires a disposable Boost APK");
+        check(context.getPackageName().equals("com.rubenmayayo.reddit")
+                        || context.getPackageName().startsWith("app.patcheddit.rollout."),
+                "Requires a patched Boost APK");
         ArchivedCommentThread thread = new ArchivedCommentThread();
         FutureTask<Void> test = new FutureTask<>(() -> {
             new Fixture(context.getClassLoader(), thread).verify();
@@ -46,20 +48,20 @@ public final class BoostMoreCommentsDeviceTest {
             this.thread = thread;
             moreType = type(PREFIX + "models.reddit.LoadMoreModel");
             id = moreType.getField("b");
-            depth = moreType.getField("Q");
+            depth = moreType.getField("R");
             nodeType = type("net.dean.jraw.models.CommentNode");
             listingType = type("net.dean.jraw.models.Listing");
             sortType = type("net.dean.jraw.models.CommentSort");
             fromString = type("net.dean.jraw.util.JrawUtils").getMethod("fromString", String.class);
-            format = type("gn0").getMethod("m", nodeType);
+            format = type("hz").getMethod("e", nodeType);
             Class<?> fragmentType = type(PREFIX + "ui.comments.CommentsFragment");
             fragment = fragmentType.getConstructor().newInstance();
-            rowsField = field(fragmentType, "A");
+            rowsField = field(fragmentType, "B");
             Class<?> adapterType = type(fragmentType.getName() + "$m");
-            var adapter = adapterType.getDeclaredConstructor(fragmentType, type("u41"));
+            var adapter = adapterType.getDeclaredConstructor(fragmentType, type("f41"));
             adapter.setAccessible(true);
-            field(fragmentType, "B").set(fragment, adapter.newInstance(fragment, null));
-            finish = fragmentType.getMethod("patchedditInsertReplies", type("lx"), moreType, ArrayList.class);
+            field(fragmentType, "C").set(fragment, adapter.newInstance(fragment, null));
+            finish = fragmentType.getMethod("patchedditInsertReplies", type("bx"), moreType, ArrayList.class);
         }
 
         void verify() throws Exception {

@@ -1,0 +1,79 @@
+{
+  "com.andrewshu.android.reddit": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "5.6.22",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "com.andrewshu.android.redditdonation": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "5.6.22",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "com.laurencedawson.reddit_sync": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "v23.06.30-13:39",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "com.laurencedawson.reddit_sync.pro": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "v23.06.30-13:39",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "com.onelouder.baconreader": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "6.1.4",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "com.rubenmayayo.reddit": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "1.14.4",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "free.reddit.news": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "10.2.40",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "ml.docilealligator.infinityforreddit.patreon": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "8.3.5",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "ml.docilealligator.infinityforreddit.plus": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "8.3.5",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "o.o.joey": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "2.1.6.5",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  },
+  "reddit.news": {
+    "device": "Pixel 9",
+    "android": "17",
+    "app_version": "10.2.40",
+    "bundle": "2.5.0-dev.4",
+    "date": "2026-11-21"
+  }
+}
