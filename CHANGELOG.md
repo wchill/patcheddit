@@ -1,3 +1,10 @@
+## [2.7.1-dev.1](https://github.com/wchill/patcheddit/compare/v2.7.0...v2.7.1-dev.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **boost:** Prevent OAuth token editor from losing focus ([0ade507](https://github.com/wchill/patcheddit/commit/0ade5076c5aca0cff53d7e406244938848c9245f))
+
 # [2.7.0](https://github.com/wchill/patcheddit/compare/v2.6.1...v2.7.0) (2026-12-17)
 
 

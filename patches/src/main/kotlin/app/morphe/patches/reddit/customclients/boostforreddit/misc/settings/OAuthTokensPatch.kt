@@ -29,7 +29,6 @@ val oauthTokensPatch = morpheResourcePatch(
         boostMorpheSettingsPatch,
         addResourcesPatch(
             "boost",
-            ResourceGroup("xml", "morphe_boost_oauth_tokens.xml"),
             ResourceGroup("layout", "morphe_boost_oauth_editor.xml"),
         ),
     )

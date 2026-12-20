@@ -14,13 +14,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.preference.Preference;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -37,15 +37,13 @@ import app.morphe.extension.shared.settings.MorphePreferenceActivity;
 public final class BoostSettingsActivity extends MorphePreferenceActivity {
     private static final String TAG = "MorpheOAuthTokens";
     private static final String SCREEN = "morphe_screen";
-    private static final String STATUS = "morphe_boost_oauth_account";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile boolean destroyed;
-    private boolean oauthTokens;
     private boolean busy;
     private String busySummary;
-    private String tokenJson = "{\n  \"access_token\": \"\",\n  \"refresh_token\": \"\"\n}";
+    private TextView accountStatus;
     private EditText input;
     private Button saveButton;
     private AlertDialog visibleDialog;
@@ -66,37 +64,27 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
             return;
         }
 
-        oauthTokens = true;
         setTitle("OAuth tokens");
-        addPreferencesFromResource(resource("xml", "morphe_boost_oauth_tokens"));
-        Preference editor = new Preference(this) {
-            @Override
-            protected void onBindView(View view) {
-                super.onBindView(view);
-                bindEditor(view);
-            }
-        };
-        editor.setKey("morphe_boost_oauth_editor");
-        editor.setPersistent(false);
-        editor.setSelectable(false);
-        editor.setLayoutResource(resource("layout", "morphe_boost_oauth_editor"));
-        getPreferenceScreen().addPreference(editor);
+        // Keep the editor outside the ListView so list relayouts cannot steal text focus.
+        View form = getLayoutInflater().inflate(resource("layout", "morphe_boost_oauth_editor"), null);
+        getListView().setVisibility(View.GONE);
+        setListFooter(form);
+        accountStatus = form.findViewById(resource("id", "morphe_boost_oauth_account"));
+        configureEditor(form);
+        input.setText("{\n  \"access_token\": \"\",\n  \"refresh_token\": \"\"\n}");
 
         String username = OAuthTokenAccounts.currentUsername();
         if (username != null) {
             runTask("Loading tokens...",
                     () -> OAuthTokenAccounts.export(username, OAuthTokenAccounts.clientId()).toJson(),
-                    json -> {
-                        tokenJson = json;
-                        if (input != null) input.setText(json);
-                    });
+                    input::setText);
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (oauthTokens) updateState();
+        if (accountStatus != null) updateState();
     }
 
     @Override
@@ -104,7 +92,6 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
         destroyed = true;
         worker.shutdownNow();
         if (input != null) {
-            tokenJson = input.getText().toString();
             input.setText("");
             input = null;
         }
@@ -116,31 +103,23 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
             visibleDialog.dismiss();
             visibleDialog = null;
         }
-        tokenJson = "";
         super.onDestroy();
     }
 
-    private void bindEditor(View view) {
-        EditText editor = view.findViewById(android.R.id.edit);
-        if (input != editor) {
-            if (input != null) tokenJson = input.getText().toString();
-            input = editor;
-            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                    | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            input.setSaveEnabled(false);
-            input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-            if (Build.VERSION.SDK_INT >= 26) {
-                input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-            }
-            if (Build.VERSION.SDK_INT >= 29) {
-                input.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
-            }
-            input.setText(tokenJson);
+    private void configureEditor(View view) {
+        input = view.findViewById(android.R.id.edit);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setSaveEnabled(false);
+        input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        if (Build.VERSION.SDK_INT >= 26) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            input.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         }
         saveButton = view.findViewById(android.R.id.button1);
         saveButton.setOnClickListener(ignored -> saveTokens());
-        input.setEnabled(!busy);
-        saveButton.setEnabled(!busy);
     }
 
     private void saveTokens() {
@@ -156,10 +135,9 @@ public final class BoostSettingsActivity extends MorphePreferenceActivity {
 
     private void updateState() {
         String username = OAuthTokenAccounts.currentUsername();
-        findPreference(STATUS).setSummary(busy ? busySummary :
-                username == null ? "Not signed in" : "u/" + username);
-        if (input != null) input.setEnabled(!busy);
-        if (saveButton != null) saveButton.setEnabled(!busy);
+        accountStatus.setText(busy ? busySummary : username == null ? "Not signed in" : "u/" + username);
+        input.setEnabled(!busy);
+        saveButton.setEnabled(!busy);
     }
 
     private AlertDialog show(AlertDialog.Builder builder) {
