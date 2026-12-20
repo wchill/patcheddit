@@ -7,13 +7,18 @@
 package app.patcheddit.fixture;
 
 import android.app.AlertDialog;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.preference.Preference;
 import android.preference.PreferenceActivity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.widget.EditText;
 
 import java.lang.reflect.Field;
 import java.util.concurrent.Callable;
@@ -80,6 +85,7 @@ public final class MorpheSettingsSecureWindowDeviceTest {
             instrumentation.removeMonitor(monitor);
         }
         try {
+            verifyTokenSelection(activity);
             Field visibleDialog = activity.getClass().getDeclaredField("visibleDialog");
             visibleDialog.setAccessible(true);
             var error = activity.getClass().getDeclaredMethod("error", String.class);
@@ -93,6 +99,59 @@ public final class MorpheSettingsSecureWindowDeviceTest {
             }), "OAuth tokens activity or dialog is FLAG_SECURE");
         } finally {
             onMain(() -> { activity.finish(); return null; });
+        }
+    }
+
+    private static void verifyTokenSelection(PreferenceActivity activity) throws Exception {
+        EditText readyEditor = null;
+        for (int attempt = 0; attempt < 100 && readyEditor == null; attempt++) {
+            readyEditor = onMain(() -> {
+                EditText view = activity.findViewById(android.R.id.edit);
+                return view != null && view.isShown() && view.hasWindowFocus() && view.isEnabled() ? view : null;
+            });
+            if (readyEditor == null) SystemClock.sleep(50);
+        }
+        check(readyEditor != null, "OAuth token editor was not ready");
+        EditText editor = readyEditor;
+
+        String word = "fixturetoken";
+        int[] point = onMain(() -> {
+            editor.setText(word + " remainder");
+            int[] location = new int[2];
+            editor.getLocationOnScreen(location);
+            location[0] += editor.getTotalPaddingLeft() + (int) editor.getPaint().measureText("fixture");
+            location[1] += editor.getTotalPaddingTop() + editor.getLineHeight() / 2;
+            return location;
+        });
+        long downTime = SystemClock.uptimeMillis();
+        sendTouch(downTime, MotionEvent.ACTION_DOWN, point);
+        SystemClock.sleep(ViewConfiguration.getLongPressTimeout() + 100L);
+        sendTouch(downTime, MotionEvent.ACTION_UP, point);
+
+        onMain(() -> { editor.requestLayout(); return null; });
+        PatchedditInstrumentation.instance.waitForIdleSync();
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        onMain(() -> {
+            check(editor.hasFocus() && editor.getSelectionStart() == 0
+                    && editor.getSelectionEnd() == word.length(), "Long-press selection was lost after layout");
+            editor.onTextContextMenuItem(android.R.id.copy);
+            check(clipboard.hasPrimaryClip()
+                    && word.contentEquals(clipboard.getPrimaryClip().getItemAt(0).getText()),
+                    "Copy did not use the selected text");
+            editor.onTextContextMenuItem(android.R.id.selectAll);
+            editor.onTextContextMenuItem(android.R.id.paste);
+            check(word.contentEquals(editor.getText()), "Paste did not replace the selected text");
+            if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip();
+            return null;
+        });
+    }
+
+    private static void sendTouch(long downTime, int action, int[] point) {
+        MotionEvent event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, point[0], point[1], 0);
+        try {
+            PatchedditInstrumentation.instance.sendPointerSync(event);
+        } finally {
+            event.recycle();
         }
     }
 
