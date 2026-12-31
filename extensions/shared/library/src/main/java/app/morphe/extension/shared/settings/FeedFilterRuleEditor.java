@@ -27,7 +27,9 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import app.morphe.extension.shared.fixes.feed.FeedFilterRules;
@@ -116,16 +118,19 @@ final class FeedFilterRuleEditor {
 
     private void add(EditText input) {
         FeedFilterRuleList model = load();
-        String item;
+        List<String> items = new ArrayList<>();
         try {
-            String text = input.getText().toString();
-            item = directory ? model.addSubreddit(text) : model.addRule(subreddit, text);
+            for (String text : input.getText().toString().split("\n")) {
+                items.add(directory ? model.addSubreddit(text) : model.addRule(subreddit, text));
+            }
         } catch (IllegalArgumentException failure) {
             input.setError(failure.getMessage());
             return;
         }
         save(model);
-        insert(item, directory);
+        for (String item : items) {
+            insert(item, directory);
+        }
         input.setText("");
     }
 
@@ -188,9 +193,8 @@ final class FeedFilterRuleEditor {
         @Override protected View onCreateView(ViewGroup parent) {
             LinearLayout row = row();
             EditText input = new EditText(activity);
-            input.setHint(directory ? "Add new subreddit" : "Add new rule");
-            input.setSingleLine(true);
-            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            input.setHint(directory ? "Add new subreddits" : "Add new rules");
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             input.setImeOptions(EditorInfo.IME_ACTION_DONE);
             input.setText(draft);
             input.addTextChangedListener(new TextWatcher() {
