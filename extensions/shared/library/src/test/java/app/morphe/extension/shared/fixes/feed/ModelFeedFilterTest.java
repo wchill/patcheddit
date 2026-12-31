@@ -217,7 +217,7 @@ public class ModelFeedFilterTest {
     @Test
     public void matchesWholeCommunityNamesAndWildcardsButLeavesCommentsAndCommunityResults() throws JSONException {
         FeedFilterRules rules = new FeedFilterRules.Builder()
-                .rules(POST_COMMUNITY, "/r/Java\nr/Test_*\n*_memes")
+                .rules(POST_COMMUNITY, "/r/Java\nr/Test_*\n*_memes\nregex:(?i)ama")
                 .build();
         String body = listing(
                 post("exact", "JAVA", "", null, null),
@@ -227,13 +227,15 @@ public class ModelFeedFilterTest {
                 post("emptyWildcard", "test_", "", null, null),
                 post("suffixWildcard", "cat_memes", "", null, null),
                 post("notWildcard", "pretest_12", "", null, null),
+                post("regex", "AMA", "", null, null),
+                post("prefixRegex", "IAmA", "", null, null),
+                post("prefixAndSuffixRegex", "llamas", "", null, null),
                 comment("comment"),
                 with(thing("t5", "community"), "display_name", "Java")).toString();
 
         assertEquals(List.of("partial", "prefix", "notWildcard", "comment", "community"),
                 ids(render(children(new JSONObject(annotate(body))), rules)));
         assertThrows(IllegalArgumentException.class, () -> POST_COMMUNITY.validate("java+android"));
-        assertThrows(IllegalArgumentException.class, () -> POST_COMMUNITY.validate("regex:^test_.*$"));
     }
 
     @Test

@@ -200,6 +200,7 @@ public final class FeedFilterRules {
                     }
                     return wildcard(host);
                 case POST_COMMUNITY:
+                    if (line.startsWith("regex:")) return regex(line, lineNumber);
                     String community = normalizeSubreddit(line);
                     String literals = community.replace("*", "");
                     if (community.isEmpty() || (!literals.isEmpty() && !SUBREDDIT.matcher(literals).matches())) {
