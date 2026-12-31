@@ -118,7 +118,6 @@ public class FeedFilterSettingsTest {
 
         String rule = list.addRule(subreddit, "regex:^question:.*");
         assertEquals("java: regex:^question:.*", rule);
-        assertThrows(IllegalArgumentException.class, () -> list.addRule(subreddit, "regex:^question:.*"));
         list.removeRule(rule);
         var reloaded = new FeedFilterRuleList(field, list.serialize(), list.explicitSubreddits());
         assertEquals(Set.of("android", "java"), reloaded.subreddits());

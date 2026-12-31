@@ -70,15 +70,19 @@ final class FeedFilterRuleList {
         if (text.isEmpty() || text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Enter one rule.");
         }
+        boolean exists = false;
         for (String rule : rulesFor(subreddit)) {
             if (text.equals(displayText(rule, subreddit))) {
-                throw new IllegalArgumentException("This rule is already on the list.");
+                exists = true;
+                break;
             }
         }
         String rule = subreddit == null ? text : subreddit + ": " + text;
-        String existing = serialize();
-        field.validate(existing.isEmpty() ? rule : existing + "\n" + rule);
-        rules.add(rule);
+        if (!exists) {
+            String existing = serialize();
+            field.validate(existing.isEmpty() ? rule : existing + "\n" + rule);
+            rules.add(rule);
+        }
         return rule;
     }
 
