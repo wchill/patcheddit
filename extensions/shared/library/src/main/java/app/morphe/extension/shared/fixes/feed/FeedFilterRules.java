@@ -33,7 +33,7 @@ public final class FeedFilterRules {
             java.util.regex.Pattern.compile("[a-zA-Z0-9_]{1,21}");
     private static final java.util.regex.Pattern USERNAME =
             java.util.regex.Pattern.compile("[a-zA-Z0-9_-]{1,20}");
-    private static final int MAX_RULES_PER_FIELD = 100;
+    private static final int MAX_RULES_PER_FIELD = 1000;
     private static final int MAX_RULE_LENGTH = 512;
 
     public enum Toggle {
